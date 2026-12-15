@@ -23,17 +23,18 @@
   gz_type_name: "gz.msgs.Twist"
   direction: ROS_TO_GZ
 
-- ros_topic_name: "/odom"
+# Raw wheel odometry from the DiffDrive plugin. odom_fusion republishes the
+# IMU-corrected pose on /odom, and owns the odom -> base_footprint TF.
+- ros_topic_name: "/odom_wheel"
   gz_topic_name: "odom"
   ros_type_name: "nav_msgs/msg/Odometry"
   gz_type_name: "gz.msgs.Odometry"
   direction: GZ_TO_ROS
 
-- ros_topic_name: "/tf"
-  gz_topic_name: "/tf"
-  ros_type_name: "tf2_msgs/msg/TFMessage"
-  gz_type_name: "gz.msgs.Pose_V"
-  direction: GZ_TO_ROS
+# The gz /tf bridge is intentionally NOT enabled: its odom -> base_footprint
+# transform misses the body's angular coast after a stop command. odom_fusion
+# publishes that transform instead; robot_state_publisher supplies the rest of
+# the tree (base_footprint -> base_link -> base_scan) from /joint_states.
 
 - ros_topic_name: "/joint_states"
   gz_topic_name: "joint_states"

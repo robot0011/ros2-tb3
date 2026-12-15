@@ -19,7 +19,7 @@ from rclpy.node import Node
 from geometry_msgs.msg import Pose
 from ros_gz_interfaces.msg import Entity, EntityFactory
 from ros_gz_interfaces.srv import DeleteEntity, SpawnEntity
-from std_msgs.msg import Int32
+from std_msgs.msg import Empty, Int32
 from std_srvs.srv import Trigger
 
 # QKeyEvent::key() codes for the "r" key (no shift / shift).
@@ -63,6 +63,8 @@ class ResetOnKey(Node):
         self._last_reset = 0.0
 
         self.create_subscription(Int32, '/keyboard/keypress', self._on_key, 10)
+        # Tell odom_fusion to reinitialize its IMU-based heading after respawn.
+        self._reset_event_pub = self.create_publisher(Empty, '/robot_reset', 10)
 
         self._delete_client = self.create_client(DeleteEntity, f'/world/{world}/remove')
         self._spawn_client = self.create_client(SpawnEntity, f'/world/{world}/create')
@@ -139,6 +141,7 @@ class ResetOnKey(Node):
             return
 
         if response.success:
+            self._reset_event_pub.publish(Empty())
             self.get_logger().info(f'{self._model} is back at the spawn pose (odom reset).')
         else:
             self.get_logger().error(f'Gazebo refused to spawn {self._model}')

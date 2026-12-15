@@ -137,6 +137,21 @@ def generate_launch_description():
         output='screen',
     )
 
+    # Wheel odometry misses the body's angular coast after a stop command,
+    # which makes SLAM smear the map when the robot spins. Fuse the IMU heading
+    # into /odom and re-publish odom -> base_footprint from this node (the gz
+    # /tf bridge is disabled in the bridge config).
+    odom_fusion = Node(
+        package='tb3_sim',
+        executable='odom_fusion',
+        parameters=[{
+            'use_sim_time': use_sim_time,
+            'odom_frame': 'odom',
+            'base_frame': 'base_footprint',
+        }],
+        output='screen',
+    )
+
     rviz = Node(
         package='rviz2',
         executable='rviz2',
@@ -164,5 +179,6 @@ def generate_launch_description():
         bridge,
         reset_on_key,
         cmd_vel_guard,
+        odom_fusion,
         rviz,
     ])

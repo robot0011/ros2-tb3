@@ -9,7 +9,7 @@ robot.
 
 | Package | What it does |
 |---|---|
-| [`tb3_sim`](tb3_sim) | Gazebo Sim world with in-GUI teleop, ros_gz bridge, `r`-key respawn and `cmd_vel_guard` safety gate |
+| [`tb3_sim`](tb3_sim) | Gazebo Sim world with in-GUI teleop, ros_gz bridge, `r`-key respawn, `cmd_vel_guard` safety gate and IMU-assisted `odom_fusion` |
 | [`tb3_slam`](tb3_slam) | 2D LiDAR SLAM with `slam_toolbox` (online async) + RViz |
 | `tb3_nav` | Nav2 parameters and bringup for Waffle Pi *(planned)* |
 | `tb3_autonomy` | C++ frontier explorer that drives the robot until the map is complete *(planned)* |
@@ -65,15 +65,17 @@ ros2 service call /reset_robot std_srvs/srv/Trigger "{}"
 
 ```text
 Teleop GUI / teleop_twist_keyboard
-        |  /cmd_vel_raw  (gz.msgs.Twist)
+        |  /cmd_vel_raw
         v
-   ros_gz_bridge  --->  cmd_vel_guard  --->  /cmd_vel  (ROS)
-                             ^                  |
-                             | /scan            v
-                                             ros_gz_bridge
-                                                  |
-                                                  v
-                               TurtleBot3 Waffle Pi (DiffDrive plugin)
+   ros_gz_bridge -> cmd_vel_guard -> /cmd_vel -> ros_gz_bridge -> DiffDrive
+                                                                    |
+                                                       /odom_wheel + /imu
+                                                                    v
+                                                             odom_fusion
+                                                                    |
+                                            /odom + odom->base_footprint TF
+                                                                    v
+                                                     slam_toolbox / future Nav2
 ```
 
 `tb3_sim` brings its own bridge and world instead of using the stock launch
@@ -96,6 +98,21 @@ Parameters (all set in `tb3_sim/launch/sim.launch.py`):
 `stop_distance`, `clear_distance`, `front_half_angle` (rad, +/-0.6 = +/-34 deg),
 `scan_timeout`.
 
+### `odom_fusion`
+
+The DiffDrive plugin computes odometry from wheel joint motion. In simulation
+the body does not stop exactly with the wheels: at `wz=1.8 rad/s` the wheel
+joints/odometry reached 326 deg while the IMU measured 317 deg at rest, and the
+body kept coasting after the command went to zero. A scan transformed with that
+stale heading is sheared by `slam_toolbox`, especially during an in-place spin.
+
+`odom_fusion` keeps x/y from wheel odometry (`/odom_wheel`) but takes heading
+and angular velocity from `/imu`. It publishes the corrected `/odom` and owns
+the `odom -> base_footprint` TF; `robot_state_publisher` supplies the remaining
+static chain. The Gazebo `/tf` bridge is disabled to avoid a duplicate
+transform publisher. Reset publishes `/robot_reset`, which makes the node
+reinitialize after a respawn.
+
 ### World
 
 `tb3_sim/worlds/tb3_world.world` is a simple 6 x 6 m walled arena with four
@@ -111,23 +128,29 @@ and `KeyPublisher` GUI plugins are included, publishing to `/cmd_vel_raw` and
 |---|---|---|
 | `/cmd_vel_raw` | `geometry_msgs/msg/Twist` | Gazebo Teleop GUI -> ROS (through bridge) |
 | `/cmd_vel` | `geometry_msgs/msg/Twist` | `cmd_vel_guard` / external -> Gazebo DiffDrive |
-| `/odom` | `nav_msgs/msg/Odometry` | Gazebo -> ROS |
+| `/odom_wheel` | `nav_msgs/msg/Odometry` | Gazebo DiffDrive -> `odom_fusion` (raw wheel pose) |
+| `/odom` | `nav_msgs/msg/Odometry` | `odom_fusion` -> SLAM / Nav2 (IMU-corrected heading) |
 | `/scan` | `sensor_msgs/msg/LaserScan` | Gazebo -> ROS (LDS-01, frame `base_scan`) |
-| `/imu` | `sensor_msgs/msg/Imu` | Gazebo -> ROS |
+| `/imu` | `sensor_msgs/msg/Imu` | Gazebo -> `odom_fusion` |
+| `/robot_reset` | `std_msgs/msg/Empty` | `reset_on_key` -> `odom_fusion` after respawn |
 | `/camera/image_raw` | `sensor_msgs/msg/Image` | Gazebo -> ROS (frame `camera_rgb_frame`) |
 | `/camera/camera_info` | `sensor_msgs/msg/CameraInfo` | Gazebo -> ROS |
-| `/tf`, `/joint_states`, `/clock` | standard | Gazebo / `robot_state_publisher` -> ROS |
+| `/joint_states`, `/clock` | standard | Gazebo -> ROS |
+| `/tf` | `tf2_msgs/msg/TFMessage` | `odom_fusion` (`odom->base_footprint`), `robot_state_publisher` (static chain), `slam_toolbox` (`map->odom`) |
 
 ## Verification
 
 - TurtleBot3 Waffle Pi spawns in `tb3_world`, `/odom` starts at 0.
 - `/scan` arrives at ~7 Hz with software rendering (10 Hz target rate).
 - `/cmd_vel_raw` -> guard -> `/cmd_vel` -> robot moves (`odom x` increases).
-- Forward motion is blocked with guard log `Obstacle at 0.28 m: forward motion blocked`,
+- Forward motion is blocked with guard log `Obstacle at 0.29 m: forward motion blocked`,
   odometry freezes (no wheel spin).
+- Spin test at `wz=1.8 rad/s`: fused `/odom` follows IMU heading through the
+  post-stop coast (wheel odom 326 deg vs IMU/fused 317 deg), and the saved map
+  keeps straight walls instead of the previous spiral smear.
 - `ros2 service call /reset_robot std_srvs/srv/Trigger "{}"` returns
-  `Respawning waffle_pi` and `/odom` goes back to ~0.
-- `tb3_slam` builds `/map` (111x103 cells on a short drive) and publishes
+  `Respawning waffle_pi` and `/odom` goes back to ~0 with heading 0.
+- `tb3_slam` builds `/map` (119x119 cells in the 6 x 6 m arena) and publishes
   `map -> odom`.
 
 ## Next

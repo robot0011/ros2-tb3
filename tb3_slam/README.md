@@ -4,8 +4,10 @@
 `slam_toolbox` (online async). Builds an occupancy grid from `/scan` and
 publishes `map -> odom`.
 
-Frames (from the stock Waffle Pi model): `map -> odom -> base_footprint ->
-base_link -> base_scan` and `base_link -> camera_rgb_frame`.
+Frames: `map -> odom -> base_footprint -> base_link -> base_scan` and
+`base_link -> camera_rgb_frame`. `tb3_sim`'s `odom_fusion` supplies
+`odom -> base_footprint` (wheel pose x/y + IMU heading) so an in-place spin no
+longer smears the map; `slam_toolbox` supplies `map -> odom`.
 
 ## Files
 
@@ -35,7 +37,8 @@ ros2 run nav2_map_server map_saver_cli -f src/ros2-tb3/tb3_slam/maps/tb3_world -
 
 - With software rendering `/scan` is ~7 Hz instead of the 10 Hz target; SLAM
   handles this fine.
-- Wheel odometry still slips if the robot is pushed into a wall, which is why
-  `tb3_sim` ships `cmd_vel_guard` and teleop should go through `/cmd_vel_raw`.
+- Raw wheel odometry still slips if the robot is pushed into a wall or spins,
+  which is why `tb3_sim` ships `cmd_vel_guard` (obstacle gate) and
+  `odom_fusion` (IMU heading). Teleop should go through `/cmd_vel_raw`.
 - The first seconds after launch may produce a map of 100-ish cells; it grows
   as the robot drives.
