@@ -28,7 +28,7 @@ Arguments: `use_sim_time`, `rviz` (default true), `slam_params_file`.
 ## Save a map
 
 ```bash
-ros2 run nav2_map_server map_saver_cli -f src/ros2-tb3-autonomy/tb3_slam/maps/tb3_world -t /map
+ros2 run nav2_map_server map_saver_cli -f src/ros2-tb3/tb3_slam/maps/tb3_world -t /map
 ```
 
 ## Known behaviour

@@ -1,4 +1,4 @@
-# ros2-tb3-autonomy
+# ros2-tb3
 
 Autonomy stack for the **TurtleBot3 Waffle Pi** in Gazebo Sim (gz sim) on ROS 2.
 Instead of a hand-rolled URDF this repo uses the stock `turtlebot3_gazebo`
@@ -13,6 +13,8 @@ robot.
 | [`tb3_slam`](tb3_slam) | 2D LiDAR SLAM with `slam_toolbox` (online async) + RViz |
 | `tb3_nav` | Nav2 parameters and bringup for Waffle Pi *(planned)* |
 | `tb3_autonomy` | C++ frontier explorer that drives the robot until the map is complete *(planned)* |
+| `tb3_web` | rosbridge + `web_video_server` bringup *(planned)* |
+| `web/` | React + Vite + roslibjs dashboard: teleop, live map, camera, click-to-goal *(planned)* |
 
 ## Install
 
@@ -24,7 +26,7 @@ sudo apt install ros-lyrical-turtlebot3-gazebo \
 
 ## Run
 
-Build from a colcon workspace that contains this repo (e.g. `~/ros2_ws/src/ros2-tb3-autonomy`):
+Build from a colcon workspace that contains this repo (e.g. `~/ros2_ws/src/ros2-tb3`):
 
 ```bash
 colcon build --symlink-install --packages-select tb3_sim tb3_slam
@@ -135,7 +137,9 @@ Parameters (all set in `tb3_sim/launch/sim.launch.py`):
 
 - `tb3_nav`: Nav2 costmap/controller params for Waffle Pi + bringup launch.
 - `tb3_autonomy`: C++ frontier explorer using the `/map` occupancy grid.
-- `ros2-tb3-web`: rosbridge + React dashboard for teleop, map and click-to-goal.
+- `tb3_web` + `web/`: rosbridge + React dashboard for teleop, live map, camera
+  and click-to-goal (rosbridge stays bound to localhost/LAN; it has no auth of
+  its own).
 
 ## License
 
