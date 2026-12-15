@@ -98,15 +98,12 @@ Parameters (all set in `tb3_sim/launch/sim.launch.py`):
 
 ### World
 
-`tb3_sim/worlds/tb3_world.world` is a copy of the stock
-`turtlebot3_world.world` with three changes:
-
-- the Fuel sun and ground plane are replaced by local ones, so launch works
-  offline;
-- the world is renamed `tb3_world` (matching the bridge service names for
-  remove/create);
-- the Gazebo `Teleop` and `KeyPublisher` GUI plugins are added, publishing to
-  `/cmd_vel_raw` and `/keyboard/keypress`.
+`tb3_sim/worlds/tb3_world.world` is a simple 6 x 6 m walled arena with four
+obstacles (two boxes and two cylinders) and a local sun/ground plane, so the
+SLAM map stays readable and launch works offline. World name is `tb3_world`
+(matching the bridge service names for remove/create). The Gazebo `Teleop`
+and `KeyPublisher` GUI plugins are included, publishing to `/cmd_vel_raw` and
+`/keyboard/keypress`.
 
 ## Topics
 

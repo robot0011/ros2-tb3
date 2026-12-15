@@ -33,8 +33,8 @@ class ResetOnKey(Node):
         self.declare_parameter('model_name', 'waffle_pi')
         self.declare_parameter('world', 'tb3_world')
         self.declare_parameter('sdf_file', '')
-        self.declare_parameter('spawn_x', -2.0)
-        self.declare_parameter('spawn_y', -0.5)
+        self.declare_parameter('spawn_x', 0.0)
+        self.declare_parameter('spawn_y', 0.0)
         self.declare_parameter('spawn_z', 0.01)
         self.declare_parameter('cooldown', 1.5)
 

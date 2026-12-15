@@ -11,9 +11,9 @@ for RViz comes from the same package.
 - `launch/sim.launch.py` — starts gz sim with our world, spawns the Waffle Pi
   model, runs `robot_state_publisher`, the ros_gz bridge, `reset_on_key`,
   `cmd_vel_guard` and RViz
-- `worlds/tb3_world.world` — copy of `turtlebot3_world.world` with local
-  sun/ground plane (works offline), world name `tb3_world`, and the Gazebo
-  `Teleop` + `KeyPublisher` GUI plugins
+- `worlds/tb3_world.world` — simple 6 x 6 m walled arena with two boxes and
+  two cylinders, local sun/ground plane (works offline), world name
+  `tb3_world`, and the Gazebo `Teleop` + `KeyPublisher` GUI plugins
 - `config/ros_gz_bridge.yaml` — topics and remove/create services
 - `src/cmd_vel_guard.cpp` — safety gate between teleop and the DiffDrive plugin
 - `scripts/reset_on_key.py` — respawns the model on `r` (or `/reset_robot`)
@@ -26,8 +26,8 @@ ros2 launch tb3_sim sim.launch.py
 ros2 launch tb3_sim sim.launch.py gui:=false use_rviz:=false   # headless
 ```
 
-Launch arguments: `use_sim_time`, `use_rviz`, `gui`, `x_pose` (default -2.0),
-`y_pose` (default -0.5).
+Launch arguments: `use_sim_time`, `use_rviz`, `gui`, `x_pose` (default 0.0),
+`y_pose` (default 0.0).
 
 ## Teleop and reset
 
