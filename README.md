@@ -147,7 +147,9 @@ and `KeyPublisher` GUI plugins are included, publishing to `/cmd_vel_raw` and
   odometry freezes (no wheel spin).
 - Spin test at `wz=1.8 rad/s`: fused `/odom` follows IMU heading through the
   post-stop coast (wheel odom 326 deg vs IMU/fused 317 deg), and the saved map
-  keeps straight walls instead of the previous spiral smear.
+  keeps straight walls instead of the previous spiral smear. slam_toolbox is
+  configured with `check_min_dist_and_heading_precisely: true` so pure rotation
+  also adds map nodes.
 - `ros2 service call /reset_robot std_srvs/srv/Trigger "{}"` returns
   `Respawning waffle_pi` and `/odom` goes back to ~0 with heading 0.
 - `tb3_slam` builds `/map` (119x119 cells in the 6 x 6 m arena) and publishes

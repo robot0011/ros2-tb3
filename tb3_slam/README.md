@@ -40,5 +40,9 @@ ros2 run nav2_map_server map_saver_cli -f src/ros2-tb3/tb3_slam/maps/tb3_world -
 - Raw wheel odometry still slips if the robot is pushed into a wall or spins,
   which is why `tb3_sim` ships `cmd_vel_guard` (obstacle gate) and
   `odom_fusion` (IMU heading). Teleop should go through `/cmd_vel_raw`.
+- `check_min_dist_and_heading_precisely` is enabled so slam_toolbox adds a
+  node on in-place rotation too. With the default (`false`) it only checks
+  translation, so a spin keeps reusing the first scan and the map appears
+  frozen or smeared.
 - The first seconds after launch may produce a map of 100-ish cells; it grows
   as the robot drives.
