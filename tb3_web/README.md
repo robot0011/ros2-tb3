@@ -2,15 +2,18 @@
 
 Browser dashboard and bridge for the TurtleBot3 Waffle Pi simulation:
 `rosbridge_server` exposes ROS 2 over WebSocket, `web_video_server` streams
-the camera as MJPEG, and a tiny stdlib HTTP server serves the built dashboard
-from `web/`. It is the GUI replacement for headless/WSL setups where Gazebo and
-RViz windows are unavailable or unstable.
+the robot camera and a live Gazebo spectator camera as MJPEG, and a tiny
+stdlib HTTP server serves the built dashboard from `web/`. It is the GUI
+replacement for headless/WSL setups where Gazebo and RViz windows are
+unavailable or unstable.
 
 ## Files
 
 - `launch/web.launch.py` — starts `rosbridge_websocket`, `rosapi`,
-  `web_video_server` and the static dashboard server (use when sim/Nav2 is
-  already running)
+  `web_video_server`, the `spectator_bridge` (`ros_gz_bridge/parameter_bridge`
+  for `/spectator/image_raw` using
+  [`tb3_sim/config/ros_gz_bridge_spectator.yaml`](../tb3_sim/config/ros_gz_bridge_spectator.yaml))
+  and the static dashboard server (use when sim/Nav2 is already running)
 - `launch/web_nav.launch.py` — convenience full stack: includes `tb3_nav`
   headless with `camera:=true` (`gui:=false rviz:=false`) and `web.launch.py`
 - `scripts/web_server.py` — static HTTP server for the installed dashboard
@@ -72,6 +75,13 @@ on the ROS graph. Only do that on an isolated/trusted network.
 `web_nav.launch.py` additionally accepts `camera` (`true`), `map` and
 `params_file` and passes them through to `tb3_nav`.
 
+## Layout
+
+The dashboard stacks three rows: **Map left + Camera right** on top, the
+**Gazebo environment** spectator view spanning the full width beneath them,
+and the **controls** (Teleop + Navigation/reset) at the bottom. Narrow screens
+collapse each row to a single column.
+
 ## Dashboard features
 
 - **Live map** — subscribes to `/map` (`nav_msgs/OccupancyGrid`) over
@@ -92,9 +102,17 @@ on the ROS graph. Only do that on an isolated/trusted network.
   zero. Starting teleop cancels an active Nav2 goal. The command goes through
   `cmd_vel_guard`'s LiDAR obstacle gate as usual.
 - **Camera** — MJPEG `<img>` from
-  `http://<host>:8080/stream?topic=/camera/image_raw`. Requires the camera
-  bridge (`camera:=true`, on by default in `web_nav.launch.py`/`make web`).
-  The panel shows a retry hint when the stream is absent.
+  `http://<host>:8080/stream?topic=/camera/image_raw`, top right next to the
+  map. Requires the camera bridge (`camera:=true`, on by default in
+  `web_nav.launch.py`/`make web`). The panel shows a retry hint when the
+  stream is absent.
+- **Gazebo environment** — MJPEG `<img>` from
+  `http://<host>:8080/stream?topic=/spectator/image_raw` showing the live
+  `tb3_world` arena from the `spectator_camera` model in `tb3_world.world`
+  (fixed overhead spectator view, not an interactive Gazebo window).
+  `web.launch.py` starts `spectator_bridge` so the sensor renders only while
+  the dashboard stack runs and is subscribed. The panel shows a retry hint if
+  no Gazebo stack is running.
 
 Map data, `/scan`, odom and TF stay server-side; the browser only receives the
 topics it displays. Query parameters `?rosbridge=ws://host:port` and
@@ -111,8 +129,10 @@ browser (map, goals, teleop)            http://localhost:8000  static dashboard
         |                    /reset_robot (Service) -> reset_on_key/reset_localization
 
 browser <img> http://...:8080/stream?topic=/camera/image_raw
-        ^
+        |            http://...:8080/stream?topic=/spectator/image_raw
+        v
   web_video_server <-- /camera/image_raw (ros_gz_bridge, camera:=true)
+        ^          <-- /spectator/image_raw (spectator_bridge, gz spectator_camera)
 ```
 
 ## Frontend build
@@ -139,16 +159,22 @@ sudo apt install ros-lyrical-rosbridge-suite ros-lyrical-web-video-server
 ```
 
 `tb3_web/package.xml` declares `rosbridge_server`, `rosapi`,
-`web_video_server` and `tb3_nav` as exec dependencies.
+`web_video_server`, `ros_gz_bridge`, `tb3_sim`, `tb3_slam` and `tb3_nav` as
+exec dependencies.
 
 ## Verification
 
 Tested on the headless stack (`gui:=false rviz:=false camera:=true`) with a
 headless Chromium browser:
 
-- all three HTTP/WS endpoints respond: dashboard `:8000` (200 HTML/JS),
-  rosbridge `:9090`, MJPEG stream `:8080/stream?topic=/camera/image_raw`
-  returning `multipart/x-mixed-replace` at ~30 Hz and decoding frames
+- all HTTP/WS endpoints respond: dashboard `:8000` (200 HTML/JS), rosbridge
+  `:9090`, MJPEG camera stream `:8080/stream?topic=/camera/image_raw`
+  returning `multipart/x-mixed-replace` at ~30 Hz and the Gazebo stream
+  `:8080/stream?topic=/spectator/image_raw` at ~10 Hz (1280 x 720 frames);
+  both decode in the browser and show `Live`
+- the rendered page orders the panels as requested: Map and Camera share the
+  top row (Map left, Camera right), the Gazebo environment view spans the
+  width below them, and Teleop + Navigation controls sit at the bottom
 - browser message path over rosbridge: `/map` arrives as a 120 x 119
   `OccupancyGrid` at 0.05 m/cell, `/amcl_pose` and `/tf` deliver pose, and
   `NavigateToPose` feedback reports `distance_remaining` and

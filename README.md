@@ -14,7 +14,7 @@ robot.
 | [`tb3_nav`](tb3_nav) | Nav2 bringup and parameters: AMCL on the saved map, NavFn planner, Regulated Pure Pursuit, RViz layout and reset re-seeding |
 | `tb3_autonomy` | C++ frontier explorer that drives the robot until the map is complete *(planned)* |
 | [`tb3_web`](tb3_web) | `rosbridge_server` + `web_video_server` + static dashboard server |
-| [`web/`](web) | React + Vite + roslibjs dashboard: live map, click-to-goal, teleop, camera and reset |
+| [`web/`](web) | React + Vite + roslibjs dashboard: live map, camera, Gazebo spectator view, click-to-goal, teleop and reset |
 
 ## Media
 
@@ -24,9 +24,9 @@ robot.
 
 ![SLAM map building while the robot drives around the arena](docs/media/slam_build.gif)
 
-| Web dashboard (headless Nav2 + camera) |
+| Web dashboard (headless Nav2 + camera + Gazebo view) |
 |---|
-| ![TB3 Web Console in a browser: click-to-goal map, navigation status, teleop and camera](docs/media/web_dashboard.png) |
+| ![TB3 Web Console in a browser: map and camera on top, live Gazebo environment view in the middle, teleop and navigation controls below](docs/media/web_dashboard.png) |
 
 The GIF is a time-lapse of a headless SLAM session: the Waffle Pi drives a
 19 m cross route along the centre lines of the arena while `slam_toolbox`
@@ -94,9 +94,10 @@ make web
 `make web` starts headless Nav2 with `camera:=true` plus rosbridge, the static
 dashboard server and `web_video_server`. If sim/Nav2 is already running, start
 only the bridge with `ros2 launch tb3_web web.launch.py` (or `make web-bridge`).
-The browser shows the live `/map` with robot pose and `/plan`, sends
-`NavigateToPose` goals on map click, drives through `/cmd_vel_raw` teleop,
-streams the camera and calls `/reset_robot`. See
+The browser puts the live `/map` top-left and camera top-right, the live
+Gazebo spectator view of the arena below them, and teleop + navigation/reset
+controls at the bottom. It sends `NavigateToPose` goals on map click and calls
+`/reset_robot`. See
 [`tb3_web/README.md`](tb3_web/README.md) for ports, launch arguments, rebuilds
 and the `host:=0.0.0.0` LAN security note.
 
@@ -232,9 +233,10 @@ offline and the CPU keeps up without a GPU. World name is `tb3_world`
 (matching the bridge service names for remove/create). The Gazebo `Teleop`
 and `KeyPublisher` GUI plugins are included, publishing to `/cmd_vel_raw` and
 `/keyboard/keypress`. A static `spectator_camera` model provides the
-`spectator/image_raw` gz topic used for the README media; it has
-`always_on=false` and nothing bridges it by default, so it renders only when
-you subscribe.
+`spectator/image_raw` gz topic used for the README media and the web
+dashboard's Gazebo panel; it has `always_on=false` and nothing bridges it by
+default, so it renders only while subscribed (the `tb3_web` bridge does this
+when the dashboard stack is running).
 
 ## Topics
 
@@ -250,11 +252,14 @@ you subscribe.
 | `/robot_reset` | `std_msgs/msg/Empty` | `reset_on_key` -> `odom_fusion` after respawn |
 | `/camera/image_raw` | `sensor_msgs/msg/Image` | Gazebo -> ROS (frame `camera_rgb_frame`, only with `camera:=true`) |
 | `/camera/camera_info` | `sensor_msgs/msg/CameraInfo` | Gazebo -> ROS (only with `camera:=true`) |
+| `/spectator/image_raw` | `sensor_msgs/msg/Image` | Gazebo `spectator_camera` -> ROS (only while `tb3_web` bridge runs) |
 | `/joint_states`, `/clock` | standard | Gazebo -> ROS |
 | `/tf` | `tf2_msgs/msg/TFMessage` | `odom_fusion` (`odom->base_footprint`), `robot_state_publisher` (static chain), `slam_toolbox` (`map->odom`) |
 
 The `spectator_camera` gz topic `/spectator/image_raw` is not bridged by
-default; add it when recording media:
+`sim.launch.py`; `tb3_web/launch/web.launch.py` starts a `spectator_bridge`
+using [`tb3_sim/config/ros_gz_bridge_spectator.yaml`](tb3_sim/config/ros_gz_bridge_spectator.yaml)
+for the dashboard's Gazebo panel. To view it manually while recording media:
 
 ```bash
 ros2 run ros_gz_bridge parameter_bridge \
@@ -290,13 +295,15 @@ ros2 run ros_gz_bridge parameter_bridge \
   recoveries. Calling `/reset_robot` while Nav2 is running returns `/odom` to
   ~0, re-seeds AMCL at the origin (`map -> odom` near identity), and a follow-up
   goal still finishes `SUCCEEDED`.
-- `tb3_web` serves the dashboard on `:8000`, rosbridge on `:9090` and the
-  `/camera/image_raw` MJPEG stream on `:8080` in the same headless stack;
-  browser messages receive the 120 x 119 map, `/tf` pose, Nav2 action feedback
+- `tb3_web` serves the dashboard on `:8000`, rosbridge on `:9090` and both
+  MJPEG streams (`/camera/image_raw` at ~30 Hz and `/spectator/image_raw` at
+  ~10 Hz from the Gazebo arena view) on `:8080` in the same headless stack.
+  Browser messages receive the 120 x 119 map, `/tf` pose, Nav2 action feedback
   and `/reset_robot` response. In a headless Chromium test the dashboard
-  connected, rendered the map and camera, sent a map-click goal to
-  `(1.5, 0)` to `Goal reached`, drove the robot with teleop and reset it back
-  to the origin with `/reset_robot` (details in
+  connected, showed `Live` map, camera and Gazebo panels in the Map+Camera /
+  Gazebo / controls layout, sent a map-click goal to `(1.5, 0)` to
+  `Goal reached`, drove the robot with teleop (keyboard) and reset it back to
+  the origin with `/reset_robot` (details in
   [`tb3_web/README.md`](tb3_web/README.md)).
 
 ## Performance on WSL2

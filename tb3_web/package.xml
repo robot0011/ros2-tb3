@@ -12,9 +12,11 @@
   <exec_depend>ament_index_python</exec_depend>
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>
+  <exec_depend>ros_gz_bridge</exec_depend>
   <exec_depend>rosapi</exec_depend>
   <exec_depend>rosbridge_server</exec_depend>
   <exec_depend>tb3_nav</exec_depend>
+  <exec_depend>tb3_sim</exec_depend>
   <exec_depend>tb3_slam</exec_depend>
   <exec_depend>web_video_server</exec_depend>
 

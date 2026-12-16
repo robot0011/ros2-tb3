@@ -19,6 +19,11 @@ def generate_launch_description():
     pkg_prefix = get_package_prefix('tb3_web')
     web_dir = os.path.join(pkg_share, 'web')
     server_script = os.path.join(pkg_prefix, 'lib', 'tb3_web', 'web_server.py')
+    spectator_config = os.path.join(
+        get_package_share_directory('tb3_sim'),
+        'config',
+        'ros_gz_bridge_spectator.yaml',
+    )
 
     host = LaunchConfiguration('host')
     rosbridge_port = LaunchConfiguration('rosbridge_port')
@@ -54,6 +59,17 @@ def generate_launch_description():
         }],
     )
 
+    # The Gazebo spectator camera only renders while something subscribes to
+    # its gz topic; keeping this bridge in tb3_web keeps headless Nav2/SLAM
+    # runs free of the extra render cost.
+    spectator_bridge = Node(
+        package='ros_gz_bridge',
+        executable='parameter_bridge',
+        name='spectator_bridge',
+        output='screen',
+        parameters=[{'config_file': spectator_config}],
+    )
+
     dashboard = ExecuteProcess(
         cmd=[
             'python3',
@@ -77,5 +93,6 @@ def generate_launch_description():
         rosbridge,
         rosapi,
         video_server,
+        spectator_bridge,
         dashboard,
     ])

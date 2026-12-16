@@ -114,9 +114,12 @@ with heading 0.
 ## Spectator camera
 
 `tb3_world.world` includes a static `spectator_camera` (1280x720 @ 10 Hz,
-`always_on=false`) used for the README screenshots and GIF. It is not bridged
-or launched by default, and the sensor renders nothing until its topic is
-subscribed:
+`always_on=false`) used for the README screenshots/GIF and the `tb3_web`
+dashboard's Gazebo environment panel. It is not bridged or launched by
+`sim.launch.py` by default, so the sensor renders nothing until its topic is
+subscribed. `tb3_web/launch/web.launch.py` starts a `spectator_bridge` using
+`config/ros_gz_bridge_spectator.yaml` when the web stack runs; to inspect the
+view manually:
 
 ```bash
 ros2 run ros_gz_bridge parameter_bridge \

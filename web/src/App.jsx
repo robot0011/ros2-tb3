@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Action, Service } from 'roslib';
 import CameraPanel from './components/CameraPanel.jsx';
+import GazeboPanel from './components/GazeboPanel.jsx';
 import MapPanel from './components/MapPanel.jsx';
 import NavPanel from './components/NavPanel.jsx';
 import TeleopPanel from './components/TeleopPanel.jsx';
@@ -286,7 +287,7 @@ export default function App() {
       )}
 
       <main className="layout">
-        <div className="main-col">
+        <div className="top-grid">
           <MapPanel
             ros={ros}
             goal={nav.goal}
@@ -294,8 +295,15 @@ export default function App() {
             onGoalClick={sendGoal}
             resetNonce={resetNonce}
           />
+          <CameraPanel videoBase={videoBase} />
         </div>
-        <div className="side-col">
+        <GazeboPanel videoBase={videoBase} />
+        <div className="controls-grid">
+          <TeleopPanel
+            ros={ros}
+            resetNonce={resetNonce}
+            onTeleopStart={handleTeleopStart}
+          />
           <NavPanel
             nav={nav}
             connected={Boolean(ros)}
@@ -304,12 +312,6 @@ export default function App() {
             onQuickGoal={sendGoal}
             resetNotice={resetNotice}
           />
-          <TeleopPanel
-            ros={ros}
-            resetNonce={resetNonce}
-            onTeleopStart={handleTeleopStart}
-          />
-          <CameraPanel videoBase={videoBase} />
         </div>
       </main>
     </div>
