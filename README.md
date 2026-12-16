@@ -164,7 +164,7 @@ and `KeyPublisher` GUI plugins are included, publishing to `/cmd_vel_raw` and
 ## Verification
 
 - TurtleBot3 Waffle Pi spawns in `tb3_world`, `/odom` starts at 0.
-- `/scan` arrives at ~8 Hz with software rendering (10 Hz target rate, see
+- `/scan` arrives at ~10 Hz (drops to ~8 Hz if the GPU path is disabled, see
   [Performance on WSL2](#performance-on-wsl2)).
 - `/cmd_vel_raw` -> guard -> `/cmd_vel` -> robot moves (`odom x` increases).
 - Forward motion is blocked with guard log `Obstacle at 0.29 m: forward motion blocked`,
@@ -181,42 +181,62 @@ and `KeyPublisher` GUI plugins are included, publishing to `/cmd_vel_raw` and
 
 ## Performance on WSL2
 
-Gazebo is heavy here because this WSL2 setup has **no GPU passthrough**, so
-every pixel is drawn on the CPU:
+WSL2 exposes the Windows GPU through `/dev/dxg`, but Mesa does **not** pick its
+`d3d12` driver on its own. Out of the box GL reports `llvmpipe` and every pixel
+of Gazebo, RViz and the Waffle Pi sensors is rasterized on the CPU:
 
-- `/dev/dri/card0` and `/dev/dri/renderD128` exist but are the `vgem` stub
-  (`DRIVER=faux_driver`), not a real GPU.
-- gz-sim logs `MESA-EGL: warning: egl: failed to create dri2 screen` and Mesa
-  falls back to `kms_swrast` (software rasterizer) instead of `d3d12`.
-- The GUI window, RViz and the Waffle Pi's 360-ray GPU LiDAR all share that
-  software renderer, so `/scan` runs at ~8 Hz instead of 10 Hz and RTF is ~0.8
-  while the whole demo runs.
+```text
+GL_RENDERER: llvmpipe (LLVM 22.1.2, 256 bits)
+MESA-EGL: warning: egl: failed to create dri2 screen
+```
 
-What the world does about it:
+Forcing the driver is enough (`MESA_LOADER_DRIVER_OVERRIDE=d3d12
+GALLIUM_DRIVER=d3d12`), and then the same probe reports the real GPU:
+
+```text
+GL_RENDERER: D3D12 (AMD Radeon RX 6600 XT)
+```
+
+`sim.launch.py` does this automatically when `/dev/dxg` exists (`gpu:=true`,
+the default on WSL2; pass `gpu:=false` to force the software path). If the
+driver cannot start, Mesa silently falls back to `llvmpipe`, so the detection
+is safe. Measured on this machine (headless, camera + LiDAR + IMU bridged):
+
+| Renderer | gz-sim CPU | `/scan` | RTF |
+|---|---|---|---|
+| `llvmpipe` (before) | ~152% of one core | 9.9 Hz | 0.99 |
+| `D3D12` GPU | ~42% of one core | 10.0 Hz | 1.00 |
+
+With GUI + RViz it is ~57% (gz server) + ~77% (gz GUI) + ~28% (RViz) and RTF
+stays at 1.00.
+
+The world and bridge are tuned as well, which keeps the CPU cost low even
+without a GPU:
 
 - Physics runs at **250 Hz (4 ms steps)** instead of Gazebo's 1000 Hz default.
   A diff-drive robot on flat ground does not need 1 ms steps; measured gz-sim
   CPU went from ~88% to ~49% of one core with `/scan` still at 10 Hz.
 - The sun does not cast shadows (`cast_shadows=false`), which is a per-pixel
   cost the SLAM map never shows.
-- The camera bridge is optional. The 640x480 @ 30 Hz image stream costs about
-  as much as everything else together (~152% vs ~66% of one core), so
-  `slam.launch.py` and the headless Makefile targets pass `camera:=false`.
+- The camera bridge is optional (`camera:=true` by default). The 640x480 @
+  30 Hz stream costs about as much as everything else together on software
+  rendering (~152% vs ~66% of one core), so `slam.launch.py` and the headless
+  Makefile targets pass `camera:=false`.
 - Nothing else is removed: the model stays the stock ROBOTIS Waffle Pi.
 
-Further options if it still feels slow:
+If everything still feels slow, drop the windows:
 
 ```bash
 make sim-headless    # no Gazebo GUI
 make slam-headless   # no Gazebo GUI and no RViz
 ```
 
-To get real GPU rendering, update WSLg from Windows (`wsl --update`) and check
-that OpenGL no longer reports `llvmpipe`:
+To verify the GPU path yourself, install `mesa-utils` and check the renderer:
 
 ```bash
 sudo apt install mesa-utils
-glxinfo -B | grep -E "OpenGL vendor|OpenGL renderer"
+MESA_LOADER_DRIVER_OVERRIDE=d3d12 GALLIUM_DRIVER=d3d12 \
+  glxinfo -B | grep -E "OpenGL vendor|OpenGL renderer"
 ```
 
 ## Next

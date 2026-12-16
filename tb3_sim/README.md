@@ -31,10 +31,12 @@ for RViz comes from the same package.
 ros2 launch tb3_sim sim.launch.py
 ros2 launch tb3_sim sim.launch.py gui:=false use_rviz:=false   # headless
 ros2 launch tb3_sim sim.launch.py camera:=false                # skip camera sensor
+ros2 launch tb3_sim sim.launch.py gpu:=false                   # force software GL
 ```
 
-Launch arguments: `use_sim_time`, `use_rviz`, `gui`, `camera`, `x_pose`
-(default 0.0), `y_pose` (default 0.0).
+Launch arguments: `use_sim_time`, `use_rviz`, `gui`, `camera`, `gpu` (force
+Mesa `d3d12` on WSL2, default `true` there), `x_pose` (default 0.0), `y_pose`
+(default 0.0).
 
 ## Teleop and reset
 
@@ -105,31 +107,41 @@ which fused `/odom` returns to `(0, 0)` with heading 0.
 
 ## Performance on WSL2
 
-This WSL2 machine has no real GPU passthrough: `/dev/dri` is the `vgem` stub
-(`DRIVER=faux_driver`), gz-sim logs `MESA-EGL: warning: egl: failed to create
-dri2 screen`, and Mesa falls back to the `kms_swrast` software rasterizer. The
-Gazebo GUI, RViz and the LiDAR sensor are therefore drawn on the CPU.
+On WSL2 the GPU is available through `/dev/dxg`, but Mesa does not select its
+`d3d12` driver by itself: GL reports `llvmpipe` (CPU rasterizer) and gz-sim logs
+`MESA-EGL: warning: egl: failed to create dri2 screen`. Setting
+`MESA_LOADER_DRIVER_OVERRIDE=d3d12` + `GALLIUM_DRIVER=d3d12` switches rendering
+to the real GPU (`GL_RENDERER: D3D12 (<your GPU>)`).
 
-Measured on this machine (headless server, `/scan` + `/imu` bridged, 12 CPUs):
+`sim.launch.py` sets both automatically when `/dev/dxg` exists, controlled by
+the `gpu` launch argument (default `true` on WSL2, ignored elsewhere). If the
+driver fails to start Mesa falls back to `llvmpipe`, so it is safe to leave on.
+
+Measured on this machine (AMD RX 6600 XT, headless server, camera + LiDAR + IMU
+bridged, 12 CPUs):
+
+| Renderer | gz-sim CPU | `/scan` | RTF |
+|---|---|---|---|
+| `llvmpipe` | ~152% of one core | 9.9 Hz | 0.99 |
+| `D3D12` GPU | ~42% of one core | 10.0 Hz | 1.00 |
+
+The world is also tuned so the CPU path stays usable, e.g. `make sim-headless`
+with `gpu:=false`:
 
 | Physics | gz-sim CPU | `/scan` | RTF |
 |---|---|---|---|
 | 1000 Hz (1 ms) | ~88% of one core | 10.0 Hz | 1.00 |
 | 250 Hz (4 ms) | ~49% of one core | 10.0 Hz | 1.00 |
 
-The camera is the single most expensive sensor: a 640x480 RGB stream at 30 Hz
-costs about as much as everything else together.
+The camera is the most expensive sensor on software rendering: a 640x480 RGB
+stream at 30 Hz costs about as much as everything else together (~152% vs ~66%
+of one core), so `slam.launch.py` and the headless Makefile targets pass
+`camera:=false`.
 
-| Config | gz-sim CPU | RTF |
-|---|---|---|
-| 250 Hz + camera bridged (`camera:=true`) | ~152% of one core | 0.99 |
-| 250 Hz + camera off (`camera:=false`) | ~66% of one core | 1.01 |
+Check the renderer with:
 
-So the world uses 250 Hz physics and no sun shadows, and the camera bridge is
-optional (`camera:=false`, which `slam.launch.py` and the headless Makefile
-targets already pass). A diff-drive robot on flat ground does not need 1 ms
-steps, and odometry/SLAM behaviour is unchanged.
-
-If the demo still feels slow, run `make sim-headless` / `make slam-headless`,
-and to get real GPU rendering update WSLg from Windows (`wsl --update`) then
-check that `glxinfo -B` no longer reports `llvmpipe`.
+```bash
+sudo apt install mesa-utils
+MESA_LOADER_DRIVER_OVERRIDE=d3d12 GALLIUM_DRIVER=d3d12 \
+  glxinfo -B | grep -E "OpenGL vendor|OpenGL renderer"
+```

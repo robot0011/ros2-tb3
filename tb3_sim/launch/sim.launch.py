@@ -62,6 +62,7 @@ def generate_launch_description():
     use_rviz = LaunchConfiguration('use_rviz')
     gui = LaunchConfiguration('gui')
     camera = LaunchConfiguration('camera')
+    gpu = LaunchConfiguration('gpu')
     x_pose = LaunchConfiguration('x_pose')
     y_pose = LaunchConfiguration('y_pose')
 
@@ -69,6 +70,23 @@ def generate_launch_description():
     set_qt = SetEnvironmentVariable('QT_QPA_PLATFORM', 'xcb')
     # Lets gz resolve model://turtlebot3_common/... meshes used by model.sdf.
     set_resources = AppendEnvironmentVariable('GZ_SIM_RESOURCE_PATH', os.path.join(tb3_share, 'models'))
+
+    # WSL2 exposes the Windows GPU through /dev/dxg, but Mesa does not select
+    # its d3d12 driver on its own: GL reports "llvmpipe" and every pixel is
+    # rasterized on the CPU. Forcing it here (only where /dev/dxg exists, i.e.
+    # WSL2) gives real GPU rendering for Gazebo and RViz. If the driver cannot
+    # start, Mesa silently falls back to llvmpipe, so this is safe to default on.
+    wsl_gpu = os.path.exists('/dev/dxg')
+    gpu_env = []
+    if wsl_gpu:
+        gpu_env = [
+            SetEnvironmentVariable(
+                'MESA_LOADER_DRIVER_OVERRIDE', 'd3d12', condition=IfCondition(gpu),
+            ),
+            SetEnvironmentVariable(
+                'GALLIUM_DRIVER', 'd3d12', condition=IfCondition(gpu),
+            ),
+        ]
 
     gz_gui = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(os.path.join(ros_gz_sim_pkg, 'launch', 'gz_sim.launch.py')),
@@ -186,10 +204,16 @@ def generate_launch_description():
             default_value='true',
             description='Bridge the Waffle Pi camera (expensive without a GPU)',
         ),
+        DeclareLaunchArgument(
+            'gpu',
+            default_value='true' if wsl_gpu else 'false',
+            description='On WSL2, force Mesa d3d12 so Gazebo/RViz use the real GPU',
+        ),
         DeclareLaunchArgument('x_pose', default_value='0.0'),
         DeclareLaunchArgument('y_pose', default_value='0.0'),
         set_qt,
         set_resources,
+        *gpu_env,
         gz_gui,
         gz_headless,
         robot_state_publisher,

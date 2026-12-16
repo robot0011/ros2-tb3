@@ -39,8 +39,10 @@ ros2 run nav2_map_server map_saver_cli -f src/ros2-tb3/tb3_slam/maps/tb3_world -
 
 ## Known behaviour
 
-- With software rendering `/scan` is ~10 Hz with the 250 Hz world and camera
-  bridge off (was ~7 Hz with 1000 Hz physics + camera); SLAM handles either.
+- `/scan` runs at 10 Hz with the 250 Hz world, the camera bridge off and GPU
+  rendering on (the `gpu` argument of `tb3_sim` defaults to the `d3d12` driver
+  on WSL2). With `llvmpipe` software rendering it drops to ~8 Hz; SLAM handles
+  either.
 - Raw wheel odometry still slips if the robot is pushed into a wall or spins,
   which is why `tb3_sim` ships `cmd_vel_guard` (obstacle gate) and
   `odom_fusion` (IMU heading). Teleop should go through `/cmd_vel_raw`.
