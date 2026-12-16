@@ -24,6 +24,10 @@ reset helper, not a fork of Nav2.
 - `scripts/send_goal.py` — small action client to send a `NavigateToPose` goal
   by `(x, y, yaw)` without typing a long YAML action argument
 
+For a browser alternative to RViz, see [`tb3_web`](../tb3_web): it runs this
+package headless with `camera:=true` and exposes the map, click-to-goal, teleop
+and reset on `http://localhost:8000`.
+
 ## Launch
 
 ```bash
@@ -40,12 +44,14 @@ Launch arguments:
 | `params_file` | `tb3_nav/config/nav2_params.yaml` | Nav2 parameters |
 | `sim` | `true` | also launch `tb3_sim` (`false` to attach to an existing sim) |
 | `gui` | `true` | Gazebo GUI when `sim:=true` |
+| `camera` | `false` | bridge `/camera/image_raw` (set `true` for the web dashboard) |
 | `rviz` | `true` | start RViz with `nav.rviz` |
 | `autostart` | `true` | configure and activate Nav2 lifecycle nodes automatically |
 
-`nav.launch.py` forces the optional camera bridge off: Nav2 only needs `/scan`,
-`/odom` and `/clock`, and the camera is the most expensive sensor on software
-rendering.
+`nav.launch.py` leaves the optional camera bridge off by default: Nav2 only
+needs `/scan`, `/odom` and `/clock`, and the camera is the most expensive
+sensor on software rendering. Pass `camera:=true` when using the web dashboard
+or `tb3_web`'s headless stack (`make web`).
 
 ## Sending goals
 

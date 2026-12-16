@@ -3,7 +3,7 @@ SHELL := /bin/bash
 ROS_DISTRO ?= lyrical
 ROS_SETUP ?= /opt/ros/$(ROS_DISTRO)/setup.bash
 WS ?= $(abspath $(CURDIR)/../..)
-PACKAGES ?= tb3_sim tb3_slam tb3_nav
+PACKAGES ?= tb3_sim tb3_slam tb3_nav tb3_web
 BUILD_FLAGS ?= --symlink-install
 MAP_NAME ?= $(CURDIR)/tb3_slam/maps/tb3_world
 ARGS ?=
@@ -13,12 +13,12 @@ GOAL_YAW ?= 0.0
 
 ROS_ENV = . "$(ROS_SETUP)" && if [ -f "$(WS)/install/setup.bash" ]; then . "$(WS)/install/setup.bash"; fi
 
-.PHONY: help build build-all sim sim-headless slam slam-headless nav nav-headless goal map reset topics gpu test clean
+.PHONY: help build build-all sim sim-headless slam slam-headless nav nav-headless goal map reset topics gpu test clean web web-bridge web-build
 
 help:
 	@printf 'Usage: make <target>\n\n'
 	@printf 'Targets:\n'
-	@printf '  build          Build tb3_sim + tb3_slam + tb3_nav with --symlink-install\n'
+	@printf '  build          Build tb3_sim + tb3_slam + tb3_nav + tb3_web with --symlink-install\n'
 	@printf '  build-all      Build every package in the colcon workspace\n'
 	@printf '  sim            Launch Gazebo + RViz simulation\n'
 	@printf '  sim-headless   Launch Gazebo without GUI/RViz (camera off, lightest)\n'
@@ -26,13 +26,16 @@ help:
 	@printf '  slam-headless  Launch simulation + slam_toolbox without GUI/RViz\n'
 	@printf '  nav            Launch simulation + Nav2 (AMCL on saved map) + RViz\n'
 	@printf '  nav-headless   Launch simulation + Nav2 without GUI/RViz\n'
+	@printf '  web            Launch headless Nav2 + camera + web dashboard (tb3_web)\n'
+	@printf '  web-bridge     Launch only rosbridge + web_video_server + dashboard\n'
+	@printf '  web-build      Rebuild web/dist with npm (only after editing web/)\n'
 	@printf '  goal           Send NavigateToPose goal to GOAL_X, GOAL_Y, GOAL_YAW\n'
 	@printf '  map            Save the live /map to tb3_slam/maps/tb3_world\n'
 	@printf '  reset          Call /reset_robot (same as pressing r in Gazebo)\n'
 	@printf '  topics         List ROS 2 topics\n'
 	@printf '  gpu            Show the OpenGL renderer with and without Mesa d3d12 (WSL2)\n'
 	@printf '  test           Run colcon tests for tb3_sim + tb3_slam + tb3_nav\n'
-	@printf '  clean          Remove build/install dirs for tb3_sim + tb3_slam + tb3_nav\n'
+	@printf '  clean          Remove build/install dirs for %s\n' '$(PACKAGES)'
 	@printf '\nVariables:\n'
 	@printf '  ROS_DISTRO=%s  WS=%s\n' '$(ROS_DISTRO)' '$(WS)'
 	@printf '  PACKAGES=%s\n' '$(PACKAGES)'
@@ -63,6 +66,15 @@ nav:
 
 nav-headless:
 	@$(ROS_ENV); ros2 launch tb3_nav nav.launch.py gui:=false rviz:=false $(ARGS)
+
+web:
+	@$(ROS_ENV); ros2 launch tb3_web web_nav.launch.py $(ARGS)
+
+web-bridge:
+	@$(ROS_ENV); ros2 launch tb3_web web.launch.py $(ARGS)
+
+web-build:
+	@cd "$(CURDIR)/web" && npm install --no-audit --no-fund && npm run build
 
 goal:
 	@$(ROS_ENV); ros2 run tb3_nav send_goal.py $(GOAL_X) $(GOAL_Y) $(GOAL_YAW)

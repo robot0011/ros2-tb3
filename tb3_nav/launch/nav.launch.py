@@ -53,6 +53,7 @@ def generate_launch_description():
     params_file = LaunchConfiguration('params_file')
     sim_enabled = LaunchConfiguration('sim')
     gui = LaunchConfiguration('gui')
+    camera = LaunchConfiguration('camera')
     rviz_enabled = LaunchConfiguration('rviz')
     autostart = LaunchConfiguration('autostart')
 
@@ -66,9 +67,10 @@ def generate_launch_description():
             'use_sim_time': use_sim_time,
             'use_rviz': 'false',
             'gui': gui,
-            # Nav2 only needs LiDAR + odom; the camera stream is the most
-            # expensive sensor on software rendering.
-            'camera': 'false',
+            # Off by default: Nav2 only needs LiDAR + odom and the camera is
+            # the most expensive sensor on software rendering. The web
+            # dashboard enables it (camera:=true).
+            'camera': camera,
         }.items(),
         condition=IfCondition(sim_enabled),
     )
@@ -182,6 +184,10 @@ def generate_launch_description():
         DeclareLaunchArgument(
             'gui', default_value='true',
             description='Gazebo GUI (when sim:=true; false for headless)',
+        ),
+        DeclareLaunchArgument(
+            'camera', default_value='false',
+            description='Bridge the Waffle Pi camera (enable for the web dashboard)',
         ),
         DeclareLaunchArgument(
             'rviz', default_value='true',

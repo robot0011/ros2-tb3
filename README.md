@@ -13,8 +13,8 @@ robot.
 | [`tb3_slam`](tb3_slam) | 2D LiDAR SLAM with `slam_toolbox` (online async) + RViz |
 | [`tb3_nav`](tb3_nav) | Nav2 bringup and parameters: AMCL on the saved map, NavFn planner, Regulated Pure Pursuit, RViz layout and reset re-seeding |
 | `tb3_autonomy` | C++ frontier explorer that drives the robot until the map is complete *(planned)* |
-| `tb3_web` | rosbridge + `web_video_server` bringup *(planned)* |
-| `web/` | React + Vite + roslibjs dashboard: teleop, live map, camera, click-to-goal *(planned)* |
+| [`tb3_web`](tb3_web) | `rosbridge_server` + `web_video_server` + static dashboard server |
+| [`web/`](web) | React + Vite + roslibjs dashboard: live map, click-to-goal, teleop, camera and reset |
 
 ## Media
 
@@ -23,6 +23,10 @@ robot.
 | ![Gazebo Sim arena with Waffle Pi, two boxes and two cylinders](docs/media/arena.png) | ![2D occupancy map of the arena built by slam_toolbox](docs/media/slam_map.png) |
 
 ![SLAM map building while the robot drives around the arena](docs/media/slam_build.gif)
+
+| Web dashboard (headless Nav2 + camera) |
+|---|
+| ![TB3 Web Console in a browser: click-to-goal map, navigation status, teleop and camera](docs/media/web_dashboard.png) |
 
 The GIF is a time-lapse of a headless SLAM session: the Waffle Pi drives a
 19 m cross route along the centre lines of the arena while `slam_toolbox`
@@ -35,7 +39,8 @@ adds scans to `/map`. The arena still comes from the optional
 ```bash
 sudo apt install ros-lyrical-turtlebot3-gazebo \
                  ros-lyrical-slam-toolbox ros-lyrical-nav2-bringup \
-                 ros-lyrical-nav2-map-server
+                 ros-lyrical-nav2-map-server \
+                 ros-lyrical-rosbridge-suite ros-lyrical-web-video-server
 ```
 
 ## Run
@@ -43,7 +48,7 @@ sudo apt install ros-lyrical-turtlebot3-gazebo \
 Build from a colcon workspace that contains this repo (e.g. `~/ros2_ws/src/ros2-tb3`):
 
 ```bash
-colcon build --symlink-install --packages-select tb3_sim tb3_slam tb3_nav
+colcon build --symlink-install --packages-select tb3_sim tb3_slam tb3_nav tb3_web
 source install/setup.bash
 ```
 
@@ -77,6 +82,24 @@ ros2 action send_goal /navigate_to_pose nav2_msgs/action/NavigateToPose \
 See [`tb3_nav/README.md`](tb3_nav/README.md) for launch arguments, TF/command
 flow and parameters.
 
+Web dashboard (works without Gazebo/RViz windows, including WSL2/WSLg where the
+GUI compositor crashes):
+
+```bash
+make web
+# same as: ros2 launch tb3_web web_nav.launch.py
+# then open http://localhost:8000 in the Windows or Linux browser
+```
+
+`make web` starts headless Nav2 with `camera:=true` plus rosbridge, the static
+dashboard server and `web_video_server`. If sim/Nav2 is already running, start
+only the bridge with `ros2 launch tb3_web web.launch.py` (or `make web-bridge`).
+The browser shows the live `/map` with robot pose and `/plan`, sends
+`NavigateToPose` goals on map click, drives through `/cmd_vel_raw` teleop,
+streams the camera and calls `/reset_robot`. See
+[`tb3_web/README.md`](tb3_web/README.md) for ports, launch arguments, rebuilds
+and the `host:=0.0.0.0` LAN security note.
+
 Drive it from the Gazebo Teleop panel (click the 3D view, use the on-screen pad),
 from a terminal with `teleop_twist_keyboard` remapped to `/cmd_vel_raw`, or:
 
@@ -101,18 +124,21 @@ The repo includes a `Makefile` that assumes it is checked out at
 
 ```bash
 make help          # list targets
-make build         # colcon build --symlink-install --packages-select tb3_sim tb3_slam tb3_nav
+make build         # colcon build --symlink-install --packages-select tb3_sim tb3_slam tb3_nav tb3_web
 make sim           # Gazebo + RViz
 make sim-headless  # Gazebo without GUI/RViz (camera bridge off too)
 make slam          # simulation + slam_toolbox + RViz
 make slam-headless # simulation + slam_toolbox without GUI/RViz
 make nav           # simulation + Nav2 (AMCL on saved map) + RViz
 make nav-headless  # simulation + Nav2 without GUI/RViz
+make web           # headless Nav2 + camera + web dashboard (open http://localhost:8000)
+make web-bridge    # only rosbridge + web_video_server + dashboard (stack already running)
+make web-build     # rebuild web/dist with npm after editing web/
 make goal GOAL_X=2.0 GOAL_Y=2.0  # send NavigateToPose goal (optional GOAL_YAW)
 make map           # save the live /map to tb3_slam/maps/tb3_world
 make reset         # call /reset_robot (same as pressing r)
 make gpu           # show the OpenGL renderer (llvmpipe vs Mesa d3d12)
-make clean         # remove build/install dirs for tb3_sim + tb3_slam + tb3_nav
+make clean         # remove build/install dirs for tb3_sim + tb3_slam + tb3_nav + tb3_web
 ```
 
 Override defaults on the command line, e.g. `make sim ARGS="camera:=false"` or
@@ -139,7 +165,10 @@ Teleop GUI / teleop_twist_keyboard          Nav2 (AMCL + NavFn + RPP)
 `tb3_sim` brings its own bridge and world instead of using the stock launch
 files, so teleop can be gated by `cmd_vel_guard`. The stock TurtleBot3 bridge
 maps `/cmd_vel` as `TwistStamped`; we keep plain `geometry_msgs/msg/Twist`
-so Nav2 and the web dashboard can publish to `/cmd_vel` directly later.
+so Nav2, teleop and the web dashboard share the same un-stamped command path.
+`tb3_web` adds the browser front-end over rosbridge and `web_video_server`; the
+map/pose/plan/command/reset data flow is documented in
+[`tb3_web/README.md`](tb3_web/README.md).
 
 ### `cmd_vel_guard`
 
@@ -261,6 +290,14 @@ ros2 run ros_gz_bridge parameter_bridge \
   recoveries. Calling `/reset_robot` while Nav2 is running returns `/odom` to
   ~0, re-seeds AMCL at the origin (`map -> odom` near identity), and a follow-up
   goal still finishes `SUCCEEDED`.
+- `tb3_web` serves the dashboard on `:8000`, rosbridge on `:9090` and the
+  `/camera/image_raw` MJPEG stream on `:8080` in the same headless stack;
+  browser messages receive the 120 x 119 map, `/tf` pose, Nav2 action feedback
+  and `/reset_robot` response. In a headless Chromium test the dashboard
+  connected, rendered the map and camera, sent a map-click goal to
+  `(1.5, 0)` to `Goal reached`, drove the robot with teleop and reset it back
+  to the origin with `/reset_robot` (details in
+  [`tb3_web/README.md`](tb3_web/README.md)).
 
 ## Performance on WSL2
 
@@ -314,6 +351,14 @@ make sim-headless    # no Gazebo GUI
 make slam-headless   # no Gazebo GUI and no RViz
 ```
 
+If the WSLg compositor itself crashes (Weston/X connection lost, `rviz2` exit
+code `-6`, Gazebo `XIO fatal error`), no window-based launch will stay up.
+Use the headless stack with the browser dashboard instead:
+
+```bash
+make web             # then open http://localhost:8000 in Windows
+```
+
 To verify the GPU path yourself:
 
 ```bash
@@ -331,9 +376,6 @@ MESA_LOADER_DRIVER_OVERRIDE=d3d12 GALLIUM_DRIVER=d3d12 \
 ## Next
 
 - `tb3_autonomy`: C++ frontier explorer using the `/map` occupancy grid.
-- `tb3_web` + `web/`: rosbridge + React dashboard for teleop, live map, camera
-  and click-to-goal (rosbridge stays bound to localhost/LAN; it has no auth of
-  its own).
 
 ## License
 
