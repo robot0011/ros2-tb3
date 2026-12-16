@@ -38,6 +38,7 @@ Simulation (Gazebo + RViz):
 ```bash
 ros2 launch tb3_sim sim.launch.py
 # headless: ros2 launch tb3_sim sim.launch.py gui:=false use_rviz:=false
+# lighter:  ros2 launch tb3_sim sim.launch.py camera:=false
 ```
 
 SLAM:
@@ -70,7 +71,7 @@ The repo includes a `Makefile` that assumes it is checked out at
 make help          # list targets
 make build         # colcon build --symlink-install --packages-select tb3_sim tb3_slam
 make sim           # Gazebo + RViz
-make sim-headless  # Gazebo without GUI/RViz
+make sim-headless  # Gazebo without GUI/RViz (camera bridge off too)
 make slam          # simulation + slam_toolbox + RViz
 make slam-headless # simulation + slam_toolbox without GUI/RViz
 make map           # save the live /map to tb3_slam/maps/tb3_world
@@ -78,7 +79,7 @@ make reset         # call /reset_robot (same as pressing r)
 make clean         # remove build/install dirs for tb3_sim + tb3_slam
 ```
 
-Override defaults on the command line, e.g. `make sim ARGS="gui:=false"` or
+Override defaults on the command line, e.g. `make sim ARGS="camera:=false"` or
 `make build WS=/path/to/ros2_ws`. `make build` sources the ROS distro
 (`ROS_DISTRO`, default `lyrical`) and the workspace install automatically.
 
@@ -137,8 +138,9 @@ reinitialize after a respawn.
 ### World
 
 `tb3_sim/worlds/tb3_world.world` is a simple 6 x 6 m walled arena with four
-obstacles (two boxes and two cylinders) and a local sun/ground plane, so the
-SLAM map stays readable and launch works offline. World name is `tb3_world`
+obstacles (two boxes and two cylinders), a local sun/ground plane without
+shadows, and 250 Hz physics, so the SLAM map stays readable, launch works
+offline and the CPU keeps up without a GPU. World name is `tb3_world`
 (matching the bridge service names for remove/create). The Gazebo `Teleop`
 and `KeyPublisher` GUI plugins are included, publishing to `/cmd_vel_raw` and
 `/keyboard/keypress`.
@@ -154,15 +156,16 @@ and `KeyPublisher` GUI plugins are included, publishing to `/cmd_vel_raw` and
 | `/scan` | `sensor_msgs/msg/LaserScan` | Gazebo -> ROS (LDS-01, frame `base_scan`) |
 | `/imu` | `sensor_msgs/msg/Imu` | Gazebo -> `odom_fusion` |
 | `/robot_reset` | `std_msgs/msg/Empty` | `reset_on_key` -> `odom_fusion` after respawn |
-| `/camera/image_raw` | `sensor_msgs/msg/Image` | Gazebo -> ROS (frame `camera_rgb_frame`) |
-| `/camera/camera_info` | `sensor_msgs/msg/CameraInfo` | Gazebo -> ROS |
+| `/camera/image_raw` | `sensor_msgs/msg/Image` | Gazebo -> ROS (frame `camera_rgb_frame`, only with `camera:=true`) |
+| `/camera/camera_info` | `sensor_msgs/msg/CameraInfo` | Gazebo -> ROS (only with `camera:=true`) |
 | `/joint_states`, `/clock` | standard | Gazebo -> ROS |
 | `/tf` | `tf2_msgs/msg/TFMessage` | `odom_fusion` (`odom->base_footprint`), `robot_state_publisher` (static chain), `slam_toolbox` (`map->odom`) |
 
 ## Verification
 
 - TurtleBot3 Waffle Pi spawns in `tb3_world`, `/odom` starts at 0.
-- `/scan` arrives at ~7 Hz with software rendering (10 Hz target rate).
+- `/scan` arrives at ~8 Hz with software rendering (10 Hz target rate, see
+  [Performance on WSL2](#performance-on-wsl2)).
 - `/cmd_vel_raw` -> guard -> `/cmd_vel` -> robot moves (`odom x` increases).
 - Forward motion is blocked with guard log `Obstacle at 0.29 m: forward motion blocked`,
   odometry freezes (no wheel spin).
@@ -175,6 +178,46 @@ and `KeyPublisher` GUI plugins are included, publishing to `/cmd_vel_raw` and
   `Respawning waffle_pi` and `/odom` goes back to ~0 with heading 0.
 - `tb3_slam` builds `/map` (119x119 cells in the 6 x 6 m arena) and publishes
   `map -> odom`.
+
+## Performance on WSL2
+
+Gazebo is heavy here because this WSL2 setup has **no GPU passthrough**, so
+every pixel is drawn on the CPU:
+
+- `/dev/dri/card0` and `/dev/dri/renderD128` exist but are the `vgem` stub
+  (`DRIVER=faux_driver`), not a real GPU.
+- gz-sim logs `MESA-EGL: warning: egl: failed to create dri2 screen` and Mesa
+  falls back to `kms_swrast` (software rasterizer) instead of `d3d12`.
+- The GUI window, RViz and the Waffle Pi's 360-ray GPU LiDAR all share that
+  software renderer, so `/scan` runs at ~8 Hz instead of 10 Hz and RTF is ~0.8
+  while the whole demo runs.
+
+What the world does about it:
+
+- Physics runs at **250 Hz (4 ms steps)** instead of Gazebo's 1000 Hz default.
+  A diff-drive robot on flat ground does not need 1 ms steps; measured gz-sim
+  CPU went from ~88% to ~49% of one core with `/scan` still at 10 Hz.
+- The sun does not cast shadows (`cast_shadows=false`), which is a per-pixel
+  cost the SLAM map never shows.
+- The camera bridge is optional. The 640x480 @ 30 Hz image stream costs about
+  as much as everything else together (~152% vs ~66% of one core), so
+  `slam.launch.py` and the headless Makefile targets pass `camera:=false`.
+- Nothing else is removed: the model stays the stock ROBOTIS Waffle Pi.
+
+Further options if it still feels slow:
+
+```bash
+make sim-headless    # no Gazebo GUI
+make slam-headless   # no Gazebo GUI and no RViz
+```
+
+To get real GPU rendering, update WSLg from Windows (`wsl --update`) and check
+that OpenGL no longer reports `llvmpipe`:
+
+```bash
+sudo apt install mesa-utils
+glxinfo -B | grep -E "OpenGL vendor|OpenGL renderer"
+```
 
 ## Next
 

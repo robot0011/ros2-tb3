@@ -54,6 +54,9 @@ def generate_launch_description():
         launch_arguments={
             'use_sim_time': use_sim_time,
             'use_rviz': 'false',
+            # SLAM never consumes the camera and rendering it costs more than
+            # the rest of the simulation on a GPU-less (software) setup.
+            'camera': 'false',
         }.items(),
     )
 

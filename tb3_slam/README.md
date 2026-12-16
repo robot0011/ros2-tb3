@@ -27,6 +27,10 @@ ros2 launch tb3_slam slam.launch.py gui:=false rviz:=false
 
 Arguments: `use_sim_time`, `rviz` (default true), `slam_params_file`.
 
+The included simulation runs with `camera:=false`: SLAM never uses the camera
+stream and it is the most expensive sensor on a machine without GPU
+acceleration.
+
 ## Save a map
 
 ```bash
@@ -35,8 +39,8 @@ ros2 run nav2_map_server map_saver_cli -f src/ros2-tb3/tb3_slam/maps/tb3_world -
 
 ## Known behaviour
 
-- With software rendering `/scan` is ~7 Hz instead of the 10 Hz target; SLAM
-  handles this fine.
+- With software rendering `/scan` is ~10 Hz with the 250 Hz world and camera
+  bridge off (was ~7 Hz with 1000 Hz physics + camera); SLAM handles either.
 - Raw wheel odometry still slips if the robot is pushed into a wall or spins,
   which is why `tb3_sim` ships `cmd_vel_guard` (obstacle gate) and
   `odom_fusion` (IMU heading). Teleop should go through `/cmd_vel_raw`.

@@ -55,19 +55,6 @@
   gz_type_name: "gz.msgs.IMU"
   direction: GZ_TO_ROS
 
-# Raspberry Pi camera on the Waffle Pi.
-- ros_topic_name: "/camera/image_raw"
-  gz_topic_name: "camera/image_raw"
-  ros_type_name: "sensor_msgs/msg/Image"
-  gz_type_name: "gz.msgs.Image"
-  direction: GZ_TO_ROS
-
-- ros_topic_name: "/camera/camera_info"
-  gz_topic_name: "camera/camera_info"
-  ros_type_name: "sensor_msgs/msg/CameraInfo"
-  gz_type_name: "gz.msgs.CameraInfo"
-  direction: GZ_TO_ROS
-
 # Keystrokes typed in the Gazebo window (KeyPublisher GUI plugin).
 # reset_on_key.py watches this topic for the 'r' key.
 - ros_topic_name: "/keyboard/keypress"

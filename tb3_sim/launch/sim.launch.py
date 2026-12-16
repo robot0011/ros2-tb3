@@ -50,6 +50,7 @@ def generate_launch_description():
 
     world = os.path.join(pkg, 'worlds', f'{WORLD_NAME}.world')
     bridge_config = os.path.join(pkg, 'config', 'ros_gz_bridge.yaml')
+    camera_bridge_config = os.path.join(pkg, 'config', 'ros_gz_bridge_camera.yaml')
     rviz_config = os.path.join(pkg, 'rviz', 'sim.rviz')
     model_sdf = os.path.join(tb3_share, 'models', f'turtlebot3_{MODEL}', 'model.sdf')
     urdf_path = os.path.join(tb3_share, 'urdf', f'turtlebot3_{MODEL}.urdf')
@@ -60,6 +61,7 @@ def generate_launch_description():
     use_sim_time = LaunchConfiguration('use_sim_time')
     use_rviz = LaunchConfiguration('use_rviz')
     gui = LaunchConfiguration('gui')
+    camera = LaunchConfiguration('camera')
     x_pose = LaunchConfiguration('x_pose')
     y_pose = LaunchConfiguration('y_pose')
 
@@ -105,6 +107,17 @@ def generate_launch_description():
         package='ros_gz_bridge',
         executable='parameter_bridge',
         parameters=[{'config_file': bridge_config, 'use_sim_time': use_sim_time}],
+        output='screen',
+    )
+
+    # The camera sensor costs more than everything else on software rendering,
+    # so it is only bridged when asked for (camera:=true while developing the
+    # web dashboard; off keeps SLAM/teleop sessions light).
+    camera_bridge = Node(
+        package='ros_gz_bridge',
+        executable='parameter_bridge',
+        parameters=[{'config_file': camera_bridge_config, 'use_sim_time': use_sim_time}],
+        condition=IfCondition(camera),
         output='screen',
     )
 
@@ -168,6 +181,11 @@ def generate_launch_description():
         DeclareLaunchArgument('use_sim_time', default_value='true'),
         DeclareLaunchArgument('use_rviz', default_value='true'),
         DeclareLaunchArgument('gui', default_value='true'),
+        DeclareLaunchArgument(
+            'camera',
+            default_value='true',
+            description='Bridge the Waffle Pi camera (expensive without a GPU)',
+        ),
         DeclareLaunchArgument('x_pose', default_value='0.0'),
         DeclareLaunchArgument('y_pose', default_value='0.0'),
         set_qt,
@@ -177,6 +195,7 @@ def generate_launch_description():
         robot_state_publisher,
         spawn_delayed,
         bridge,
+        camera_bridge,
         reset_on_key,
         cmd_vel_guard,
         odom_fusion,

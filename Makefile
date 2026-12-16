@@ -18,7 +18,7 @@ help:
 	@printf '  build          Build tb3_sim + tb3_slam with --symlink-install\n'
 	@printf '  build-all      Build every package in the colcon workspace\n'
 	@printf '  sim            Launch Gazebo + RViz simulation\n'
-	@printf '  sim-headless   Launch Gazebo without GUI/RViz\n'
+	@printf '  sim-headless   Launch Gazebo without GUI/RViz (camera off, lightest)\n'
 	@printf '  slam           Launch simulation + slam_toolbox + RViz\n'
 	@printf '  slam-headless  Launch simulation + slam_toolbox without GUI/RViz\n'
 	@printf '  map            Save the live /map to tb3_slam/maps/tb3_world\n'
@@ -30,7 +30,7 @@ help:
 	@printf '  ROS_DISTRO=%s  WS=%s\n' '$(ROS_DISTRO)' '$(WS)'
 	@printf '  PACKAGES=%s\n' '$(PACKAGES)'
 	@printf '  MAP_NAME=%s\n' '$(MAP_NAME)'
-	@printf '  ARGS=%s  (extra launch args, e.g. make sim ARGS="gui:=false")\n' '$(ARGS)'
+	@printf '  ARGS=%s  (extra launch args, e.g. make sim ARGS="camera:=false")\n' '$(ARGS)'
 
 build:
 	@$(ROS_ENV); cd "$(WS)" && colcon build $(BUILD_FLAGS) --packages-select $(PACKAGES)
@@ -42,7 +42,7 @@ sim:
 	@$(ROS_ENV); ros2 launch tb3_sim sim.launch.py $(ARGS)
 
 sim-headless:
-	@$(ROS_ENV); ros2 launch tb3_sim sim.launch.py gui:=false use_rviz:=false $(ARGS)
+	@$(ROS_ENV); ros2 launch tb3_sim sim.launch.py gui:=false use_rviz:=false camera:=false $(ARGS)
 
 slam:
 	@$(ROS_ENV); ros2 launch tb3_slam slam.launch.py $(ARGS)

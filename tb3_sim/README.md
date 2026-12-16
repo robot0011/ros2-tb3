@@ -9,13 +9,15 @@ for RViz comes from the same package.
 ## Files
 
 - `launch/sim.launch.py` — starts gz sim with our world, spawns the Waffle Pi
-  model, runs `robot_state_publisher`, the ros_gz bridge, `reset_on_key`,
-  `cmd_vel_guard`, `odom_fusion` and RViz
+  model with 250 Hz physics, runs `robot_state_publisher`, the ros_gz bridge,
+  `reset_on_key`, `cmd_vel_guard`, `odom_fusion` and RViz
 - `worlds/tb3_world.world` — simple 6 x 6 m walled arena with two boxes and
-  two cylinders, local sun/ground plane (works offline), world name
+  two cylinders, local sun/ground plane (works offline, no shadows), world name
   `tb3_world`, and the Gazebo `Teleop` + `KeyPublisher` GUI plugins
 - `config/ros_gz_bridge.yaml` — topics and remove/create services; bridges raw
   wheel odometry as `/odom_wheel` (the gz `/tf` bridge is disabled)
+- `config/ros_gz_bridge_camera.yaml` — optional camera bridge, used only when
+  `camera:=true` (the image stream is the heaviest sensor without a GPU)
 - `src/cmd_vel_guard.cpp` — safety gate between teleop and the DiffDrive plugin
 - `src/odom_fusion.cpp` — wheel pose + IMU heading -> `/odom` and
   `odom -> base_footprint` TF
@@ -28,10 +30,11 @@ for RViz comes from the same package.
 ```bash
 ros2 launch tb3_sim sim.launch.py
 ros2 launch tb3_sim sim.launch.py gui:=false use_rviz:=false   # headless
+ros2 launch tb3_sim sim.launch.py camera:=false                # skip camera sensor
 ```
 
-Launch arguments: `use_sim_time`, `use_rviz`, `gui`, `x_pose` (default 0.0),
-`y_pose` (default 0.0).
+Launch arguments: `use_sim_time`, `use_rviz`, `gui`, `camera`, `x_pose`
+(default 0.0), `y_pose` (default 0.0).
 
 ## Teleop and reset
 
@@ -99,3 +102,34 @@ which fused `/odom` returns to `(0, 0)` with heading 0.
   static robot chain.
 - Services are `/world/tb3_world/remove` and `/world/tb3_world/create`
   (used by `reset_on_key.py`).
+
+## Performance on WSL2
+
+This WSL2 machine has no real GPU passthrough: `/dev/dri` is the `vgem` stub
+(`DRIVER=faux_driver`), gz-sim logs `MESA-EGL: warning: egl: failed to create
+dri2 screen`, and Mesa falls back to the `kms_swrast` software rasterizer. The
+Gazebo GUI, RViz and the LiDAR sensor are therefore drawn on the CPU.
+
+Measured on this machine (headless server, `/scan` + `/imu` bridged, 12 CPUs):
+
+| Physics | gz-sim CPU | `/scan` | RTF |
+|---|---|---|---|
+| 1000 Hz (1 ms) | ~88% of one core | 10.0 Hz | 1.00 |
+| 250 Hz (4 ms) | ~49% of one core | 10.0 Hz | 1.00 |
+
+The camera is the single most expensive sensor: a 640x480 RGB stream at 30 Hz
+costs about as much as everything else together.
+
+| Config | gz-sim CPU | RTF |
+|---|---|---|
+| 250 Hz + camera bridged (`camera:=true`) | ~152% of one core | 0.99 |
+| 250 Hz + camera off (`camera:=false`) | ~66% of one core | 1.01 |
+
+So the world uses 250 Hz physics and no sun shadows, and the camera bridge is
+optional (`camera:=false`, which `slam.launch.py` and the headless Makefile
+targets already pass). A diff-drive robot on flat ground does not need 1 ms
+steps, and odometry/SLAM behaviour is unchanged.
+
+If the demo still feels slow, run `make sim-headless` / `make slam-headless`,
+and to get real GPU rendering update WSLg from Windows (`wsl --update`) then
+check that `glxinfo -B` no longer reports `llvmpipe`.
