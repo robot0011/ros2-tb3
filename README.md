@@ -76,6 +76,7 @@ make slam          # simulation + slam_toolbox + RViz
 make slam-headless # simulation + slam_toolbox without GUI/RViz
 make map           # save the live /map to tb3_slam/maps/tb3_world
 make reset         # call /reset_robot (same as pressing r)
+make gpu           # show the OpenGL renderer (llvmpipe vs Mesa d3d12)
 make clean         # remove build/install dirs for tb3_sim + tb3_slam
 ```
 
@@ -231,7 +232,13 @@ make sim-headless    # no Gazebo GUI
 make slam-headless   # no Gazebo GUI and no RViz
 ```
 
-To verify the GPU path yourself, install `mesa-utils` and check the renderer:
+To verify the GPU path yourself:
+
+```bash
+make gpu    # prints the renderer with and without the d3d12 driver
+```
+
+or, directly:
 
 ```bash
 sudo apt install mesa-utils

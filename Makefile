@@ -10,7 +10,7 @@ ARGS ?=
 
 ROS_ENV = . "$(ROS_SETUP)" && if [ -f "$(WS)/install/setup.bash" ]; then . "$(WS)/install/setup.bash"; fi
 
-.PHONY: help build build-all sim sim-headless slam slam-headless map reset topics test clean
+.PHONY: help build build-all sim sim-headless slam slam-headless map reset topics gpu test clean
 
 help:
 	@printf 'Usage: make <target>\n\n'
@@ -24,6 +24,7 @@ help:
 	@printf '  map            Save the live /map to tb3_slam/maps/tb3_world\n'
 	@printf '  reset          Call /reset_robot (same as pressing r in Gazebo)\n'
 	@printf '  topics         List ROS 2 topics\n'
+	@printf '  gpu            Show the OpenGL renderer with and without Mesa d3d12 (WSL2)\n'
 	@printf '  test           Run colcon tests for tb3_sim + tb3_slam\n'
 	@printf '  clean          Remove build/install dirs for tb3_sim + tb3_slam\n'
 	@printf '\nVariables:\n'
@@ -59,6 +60,14 @@ reset:
 
 topics:
 	@$(ROS_ENV); ros2 topic list
+
+# WSL2 only exposes the GPU through Mesa's d3d12 driver, which is not selected
+# by default (GL falls back to llvmpipe). sim.launch.py forces it; this target
+# shows the difference.
+gpu:
+	@command -v glxinfo >/dev/null || { echo 'glxinfo not found: sudo apt install mesa-utils'; exit 1; }
+	@printf 'software (llvmpipe): '; glxinfo -B 2>/dev/null | sed -n 's/.*OpenGL renderer string: //p' | head -1
+	@printf 'mesa d3d12         : '; MESA_LOADER_DRIVER_OVERRIDE=d3d12 GALLIUM_DRIVER=d3d12 glxinfo -B 2>/dev/null | sed -n 's/.*OpenGL renderer string: //p' | head -1
 
 test:
 	@$(ROS_ENV); cd "$(WS)" && colcon test --packages-select $(PACKAGES) && colcon test-result --verbose
