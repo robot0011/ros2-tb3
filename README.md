@@ -96,7 +96,11 @@ dashboard server and `web_video_server`. If sim/Nav2 is already running, start
 only the bridge with `ros2 launch tb3_web web.launch.py` (or `make web-bridge`).
 The browser puts the live `/map` top-left and camera top-right, the live
 Gazebo spectator view of the arena below them, and teleop + navigation/reset
-controls at the bottom. It sends `NavigateToPose` goals on map click and calls
+controls at the bottom. The Gazebo view is adjustable: drag to orbit,
+Shift/right-drag to pan, wheel to zoom, plus Reset view and Top view presets.
+Those controls move `spectator_camera` via the bridged
+`/world/tb3_world/set_pose` service (`ros_gz_interfaces/srv/SetEntityPose`).
+The dashboard sends `NavigateToPose` goals on map click and calls
 `/reset_robot`. See
 [`tb3_web/README.md`](tb3_web/README.md) for ports, launch arguments, rebuilds
 and the `host:=0.0.0.0` LAN security note.
@@ -236,7 +240,9 @@ and `KeyPublisher` GUI plugins are included, publishing to `/cmd_vel_raw` and
 `spectator/image_raw` gz topic used for the README media and the web
 dashboard's Gazebo panel; it has `always_on=false` and nothing bridges it by
 default, so it renders only while subscribed (the `tb3_web` bridge does this
-when the dashboard stack is running).
+when the dashboard stack is running). The web stack also bridges the Gazebo
+`/world/tb3_world/set_pose` service as `ros_gz_interfaces/srv/SetEntityPose`
+so the dashboard's orbit/pan/zoom controls can move the spectator camera.
 
 ## Topics
 
@@ -259,7 +265,10 @@ when the dashboard stack is running).
 The `spectator_camera` gz topic `/spectator/image_raw` is not bridged by
 `sim.launch.py`; `tb3_web/launch/web.launch.py` starts a `spectator_bridge`
 using [`tb3_sim/config/ros_gz_bridge_spectator.yaml`](tb3_sim/config/ros_gz_bridge_spectator.yaml)
-for the dashboard's Gazebo panel. To view it manually while recording media:
+for the dashboard's Gazebo panel. It also starts `spectator_pose_bridge` to
+expose `/world/tb3_world/set_pose` (`ros_gz_interfaces/srv/SetEntityPose`) for
+the panel's camera-move controls. To view the image stream manually while
+recording media:
 
 ```bash
 ros2 run ros_gz_bridge parameter_bridge \
@@ -301,10 +310,11 @@ ros2 run ros_gz_bridge parameter_bridge \
   Browser messages receive the 120 x 119 map, `/tf` pose, Nav2 action feedback
   and `/reset_robot` response. In a headless Chromium test the dashboard
   connected, showed `Live` map, camera and Gazebo panels in the Map+Camera /
-  Gazebo / controls layout, sent a map-click goal to `(1.5, 0)` to
-  `Goal reached`, drove the robot with teleop (keyboard) and reset it back to
-  the origin with `/reset_robot` (details in
-  [`tb3_web/README.md`](tb3_web/README.md)).
+  Gazebo / controls layout, orbit/pan/zoom controls moved the Gazebo camera
+  through `/world/tb3_world/set_pose` and Reset view restored the initial
+  frame, sent a map-click goal to `(1.5, 0)` to `Goal reached`, drove the
+  robot with teleop (keyboard) and reset it back to the origin with
+  `/reset_robot` (details in [`tb3_web/README.md`](tb3_web/README.md)).
 
 ## Performance on WSL2
 

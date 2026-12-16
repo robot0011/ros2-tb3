@@ -70,6 +70,18 @@ def generate_launch_description():
         parameters=[{'config_file': spectator_config}],
     )
 
+    # Lets the dashboard move the spectator camera model with
+    # ros_gz_interfaces/srv/SetEntityPose (the camera child follows the model).
+    spectator_pose_bridge = Node(
+        package='ros_gz_bridge',
+        executable='parameter_bridge',
+        name='spectator_pose_bridge',
+        output='screen',
+        arguments=[
+            '/world/tb3_world/set_pose@ros_gz_interfaces/srv/SetEntityPose',
+        ],
+    )
+
     dashboard = ExecuteProcess(
         cmd=[
             'python3',
@@ -94,5 +106,6 @@ def generate_launch_description():
         rosapi,
         video_server,
         spectator_bridge,
+        spectator_pose_bridge,
         dashboard,
     ])

@@ -2,8 +2,8 @@
 
 Browser dashboard and bridge for the TurtleBot3 Waffle Pi simulation:
 `rosbridge_server` exposes ROS 2 over WebSocket, `web_video_server` streams
-the robot camera and a live Gazebo spectator camera as MJPEG, and a tiny
-stdlib HTTP server serves the built dashboard from `web/`. It is the GUI
+the robot camera and a live, movable Gazebo spectator view as MJPEG, and a
+tiny stdlib HTTP server serves the built dashboard from `web/`. It is the GUI
 replacement for headless/WSL setups where Gazebo and RViz windows are
 unavailable or unstable.
 
@@ -12,8 +12,11 @@ unavailable or unstable.
 - `launch/web.launch.py` — starts `rosbridge_websocket`, `rosapi`,
   `web_video_server`, the `spectator_bridge` (`ros_gz_bridge/parameter_bridge`
   for `/spectator/image_raw` using
-  [`tb3_sim/config/ros_gz_bridge_spectator.yaml`](../tb3_sim/config/ros_gz_bridge_spectator.yaml))
-  and the static dashboard server (use when sim/Nav2 is already running)
+  [`tb3_sim/config/ros_gz_bridge_spectator.yaml`](../tb3_sim/config/ros_gz_bridge_spectator.yaml)),
+  the `spectator_pose_bridge` (bridges the Gazebo `/world/tb3_world/set_pose`
+  service as `ros_gz_interfaces/srv/SetEntityPose` so the dashboard can move
+  the spectator camera) and the static dashboard server (use when sim/Nav2 is
+  already running)
 - `launch/web_nav.launch.py` — convenience full stack: includes `tb3_nav`
   headless with `camera:=true` (`gui:=false rviz:=false`) and `web.launch.py`
 - `scripts/web_server.py` — static HTTP server for the installed dashboard
@@ -108,11 +111,16 @@ collapse each row to a single column.
   stream is absent.
 - **Gazebo environment** — MJPEG `<img>` from
   `http://<host>:8080/stream?topic=/spectator/image_raw` showing the live
-  `tb3_world` arena from the `spectator_camera` model in `tb3_world.world`
-  (fixed overhead spectator view, not an interactive Gazebo window).
-  `web.launch.py` starts `spectator_bridge` so the sensor renders only while
-  the dashboard stack runs and is subscribed. The panel shows a retry hint if
-  no Gazebo stack is running.
+  `tb3_world` arena from the `spectator_camera` model in `tb3_world.world`.
+  The view is adjustable directly in the panel: drag to orbit, Shift-drag or
+  right-drag to pan, wheel or `+`/`-` to zoom, with **Reset view** and **Top
+  view** presets. Controls call `/world/tb3_world/set_pose`
+  (`ros_gz_interfaces/srv/SetEntityPose`) over rosbridge to move the
+  `spectator_camera` model; `web.launch.py` starts `spectator_pose_bridge` to
+  expose that Gazebo service. `spectator_bridge` also keeps the sensor
+  rendering only while the dashboard stack runs and is subscribed. The panel
+  shows a retry hint if no Gazebo stack is running and a status message if the
+  pose service is unavailable.
 
 Map data, `/scan`, odom and TF stay server-side; the browser only receives the
 topics it displays. Query parameters `?rosbridge=ws://host:port` and
@@ -133,6 +141,10 @@ browser <img> http://...:8080/stream?topic=/camera/image_raw
         v
   web_video_server <-- /camera/image_raw (ros_gz_bridge, camera:=true)
         ^          <-- /spectator/image_raw (spectator_bridge, gz spectator_camera)
+
+browser SetEntityPose /world/tb3_world/set_pose -> rosbridge
+        -> spectator_pose_bridge -> gz /world/tb3_world/set_pose
+        -> moves spectator_camera
 ```
 
 ## Frontend build
@@ -159,8 +171,8 @@ sudo apt install ros-lyrical-rosbridge-suite ros-lyrical-web-video-server
 ```
 
 `tb3_web/package.xml` declares `rosbridge_server`, `rosapi`,
-`web_video_server`, `ros_gz_bridge`, `tb3_sim`, `tb3_slam` and `tb3_nav` as
-exec dependencies.
+`web_video_server`, `ros_gz_bridge`, `ros_gz_interfaces`, `tb3_sim`,
+`tb3_slam` and `tb3_nav` as exec dependencies.
 
 ## Verification
 
@@ -175,6 +187,10 @@ headless Chromium browser:
 - the rendered page orders the panels as requested: Map and Camera share the
   top row (Map left, Camera right), the Gazebo environment view spans the
   width below them, and Teleop + Navigation controls sit at the bottom
+- Gazebo view controls: drag-orbit, Shift-drag pan, wheel zoom and Top view
+  each change the streamed frame through `/world/tb3_world/set_pose` over
+  rosbridge; Reset view returns to the initial camera pose and reproduces the
+  starting frame exactly (0.0 mean pixel difference)
 - browser message path over rosbridge: `/map` arrives as a 120 x 119
   `OccupancyGrid` at 0.05 m/cell, `/amcl_pose` and `/tf` deliver pose, and
   `NavigateToPose` feedback reports `distance_remaining` and

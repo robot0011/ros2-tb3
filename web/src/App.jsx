@@ -297,7 +297,7 @@ export default function App() {
           />
           <CameraPanel videoBase={videoBase} />
         </div>
-        <GazeboPanel videoBase={videoBase} />
+        <GazeboPanel videoBase={videoBase} ros={ros} />
         <div className="controls-grid">
           <TeleopPanel
             ros={ros}

@@ -635,6 +635,43 @@ kbd {
   width: 100%;
   aspect-ratio: 2.4 / 1;
   max-height: 520px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.gazebo-frame.is-orbit,
+.gazebo-frame.is-pan {
+  cursor: grabbing;
+}
+
+.gazebo-frame img {
+  pointer-events: none;
+}
+
+.gazebo-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+
+.gazebo-help {
+  flex: 1 1 260px;
+}
+
+.gazebo-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.gazebo-pose-error {
+  margin-top: 6px;
+  color: #fca5a5;
 }
 
 .camera-frame img,

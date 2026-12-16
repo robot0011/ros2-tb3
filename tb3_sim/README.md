@@ -118,8 +118,10 @@ with heading 0.
 dashboard's Gazebo environment panel. It is not bridged or launched by
 `sim.launch.py` by default, so the sensor renders nothing until its topic is
 subscribed. `tb3_web/launch/web.launch.py` starts a `spectator_bridge` using
-`config/ros_gz_bridge_spectator.yaml` when the web stack runs; to inspect the
-view manually:
+`config/ros_gz_bridge_spectator.yaml` when the web stack runs; the dashboard's
+orbit/pan/zoom controls move the camera model via the bridged Gazebo service
+`/world/tb3_world/set_pose` (`ros_gz_interfaces/srv/SetEntityPose`). To
+inspect the view manually:
 
 ```bash
 ros2 run ros_gz_bridge parameter_bridge \
@@ -127,7 +129,7 @@ ros2 run ros_gz_bridge parameter_bridge \
 ros2 run rqt_image_view rqt_image_view /spectator/image_raw
 ```
 
-The bridge is one-way from gz to ROS.
+The image bridge is one-way from gz to ROS.
 
 ## Bridge notes
 
