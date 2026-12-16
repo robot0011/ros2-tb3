@@ -6,6 +6,7 @@
 #include "geometry_msgs/msg/twist.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "sensor_msgs/msg/laser_scan.hpp"
+#include "std_msgs/msg/empty.hpp"
 
 namespace
 {
@@ -63,6 +64,10 @@ public:
       "/scan", rclcpp::SensorDataQoS(),
       [this](const sensor_msgs::msg::LaserScan::SharedPtr msg) {this->on_scan(*msg);});
 
+    reset_sub_ = this->create_subscription<std_msgs::msg::Empty>(
+      "/robot_reset", 10,
+      [this](const std_msgs::msg::Empty::SharedPtr) {this->on_reset();});
+
     control_timer_ = this->create_wall_timer(
       std::chrono::milliseconds(50),
       [this]() {this->publish_safe_cmd();});
@@ -98,6 +103,16 @@ private:
   {
     raw_cmd_ = raw;
     have_raw_ = true;
+  }
+
+  void on_reset()
+  {
+    // The robot was respawned: the latched teleop command belongs to the old
+    // robot. Replace it with zero and keep publishing that at 20 Hz so the
+    // fresh DiffDrive plugin does not immediately drive off again.
+    raw_cmd_ = geometry_msgs::msg::Twist();
+    have_raw_ = true;
+    blocked_ = false;
   }
 
   void publish_safe_cmd()
@@ -158,6 +173,7 @@ private:
   rclcpp::Publisher<geometry_msgs::msg::Twist>::SharedPtr cmd_pub_;
   rclcpp::Subscription<geometry_msgs::msg::Twist>::SharedPtr raw_sub_;
   rclcpp::Subscription<sensor_msgs::msg::LaserScan>::SharedPtr scan_sub_;
+  rclcpp::Subscription<std_msgs::msg::Empty>::SharedPtr reset_sub_;
   rclcpp::TimerBase::SharedPtr control_timer_;
 };
 

@@ -6,8 +6,9 @@ publishes `map -> odom`.
 
 Frames: `map -> odom -> base_footprint -> base_link -> base_scan` and
 `base_link -> camera_rgb_frame`. `tb3_sim`'s `odom_fusion` supplies
-`odom -> base_footprint` (wheel pose x/y + IMU heading) so an in-place spin no
-longer smears the map; `slam_toolbox` supplies `map -> odom`.
+`odom -> base_footprint` (wheel twist integrated along the IMU heading) so an
+in-place spin no longer smears the map; `slam_toolbox` supplies
+`map -> odom`.
 
 ## Files
 
@@ -16,7 +17,14 @@ longer smears the map; `slam_toolbox` supplies `map -> odom`.
 - `config/mapper_params_online_async.yaml` — tuned for the small world and the
   LDS-01 range (0.12-3.5 m)
 - `rviz/slam.rviz` — fixed frame `map`, Map, LaserScan, RobotModel
-- `maps/` — saved maps (use `nav2_map_server map_saver_cli` from the workspace)
+- `maps/` — saved maps: `tb3_world.yaml` + `tb3_world.pgm` (120 x 119 cells at
+  0.05 m/cell)
+
+## Saved map
+
+![Saved 2D SLAM map](../docs/media/slam_map.png)
+
+![SLAM map building while the robot drives](../docs/media/slam_build.gif)
 
 ## Launch
 
@@ -33,8 +41,23 @@ acceleration.
 
 ## Save a map
 
+With a SLAM session running:
+
 ```bash
+make map
+# or:
 ros2 run nav2_map_server map_saver_cli -f src/ros2-tb3/tb3_slam/maps/tb3_world -t /map
+```
+
+The committed `maps/tb3_world.yaml` + `.pgm` were recorded after driving the
+Waffle Pi out and back along each arena centre line (`(0,0)` to `(2.4,0)`,
+`(0,2.4)`, `(0,-2.4)` and `(-2.4,0)`, 19 m total): the walls, both boxes and
+both cylinders are mapped cleanly at 0.05 m/cell. To serve it later (e.g. for
+Nav2):
+
+```bash
+ros2 run nav2_map_server map_server --ros-args \
+  -p yaml_filename:=$HOME/ros2_ws/src/ros2-tb3/tb3_slam/maps/tb3_world.yaml
 ```
 
 ## Known behaviour

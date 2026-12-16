@@ -1,4 +1,6 @@
+#include <algorithm>
 #include <cmath>
+#include <cstdint>
 
 #include "geometry_msgs/msg/transform_stamped.hpp"
 #include "nav_msgs/msg/odometry.hpp"
@@ -26,11 +28,12 @@ double yaw_from_quaternion(const geometry_msgs::msg::Quaternion & q)
 /// that coast, so a scan taken just after a spin is transformed with a stale
 /// heading and slam_toolbox shears the map.
 ///
-/// This node keeps the wheel odometry's position/linear velocity but takes the
-/// heading from the Waffle Pi IMU (orientation is simulated from the true body
-/// pose; angular velocity is used for the twist). It republishes /odom and the
-/// odom -> base_footprint TF from the fused state. The gz /tf bridge is
-/// therefore disabled in ros_gz_bridge.yaml to avoid a duplicate publisher.
+/// This node integrates the wheel linear velocity along the Waffle Pi IMU
+/// heading (orientation is simulated from the true body pose; angular velocity
+/// is used for the twist) and ignores the plugin's wheel-yaw pose, which also
+/// drifts on in-place turns. It republishes /odom and the odom ->
+/// base_footprint TF from the fused state. The gz /tf bridge is therefore
+/// disabled in ros_gz_bridge.yaml to avoid a duplicate publisher.
 class OdomFusion : public rclcpp::Node
 {
 public:
@@ -57,7 +60,7 @@ public:
 
     RCLCPP_INFO(
       this->get_logger(),
-      "odom_fusion: /odom_wheel position + IMU heading -> /odom and %s -> %s TF",
+      "odom_fusion: /odom_wheel twist + IMU heading -> /odom and %s -> %s TF",
       odom_frame_.c_str(), base_frame_.c_str());
   }
 
@@ -72,28 +75,48 @@ private:
   void on_reset()
   {
     // After a respawn the old IMU samples are stale; fall back to wheel yaw
-    // until the newly spawned robot publishes fresh orientation.
+    // until the newly spawned robot publishes fresh orientation, and re-seed
+    // the integrated position from the plugin's fresh pose.
     have_imu_ = false;
     yaw_ = 0.0;
+    x_ = 0.0;
+    y_ = 0.0;
+    last_stamp_ns_ = 0;
+    resync_ = true;
     RCLCPP_INFO(this->get_logger(), "odom_fusion: reset requested, reinitializing odometry");
   }
 
   void on_wheel_odom(const nav_msgs::msg::Odometry & msg)
   {
-    const double wx = msg.pose.pose.position.x;
-    const double wy = msg.pose.pose.position.y;
     const double wheel_yaw = yaw_from_quaternion(msg.pose.pose.orientation);
     const auto stamp = msg.header.stamp;
-
-    // The DiffDrive pose is a good translation estimate; only its heading
-    // misses the post-stop coast. Keep x/y from the plugin instead of
-    // integrating its twist (which is not always populated by the bridge).
-    x_ = wx;
-    y_ = wy;
+    const int64_t stamp_ns = rclcpp::Time(stamp).nanoseconds();
 
     // IMU orientation is the true body heading in simulation. Fall back to
     // wheel yaw before the first IMU sample (or if the IMU is unavailable).
     yaw_ = have_imu_ ? imu_yaw_ : wheel_yaw;
+
+    // Integrate the wheel *twist* along the IMU heading instead of copying the
+    // plugin's pose x/y. The DiffDrive plugin integrates its pose with its own
+    // wheel-derived yaw, which drifts during in-place turns (the same coast /
+    // slip it has on rotation); after a few 180 deg turns that heading error
+    // rotates every straight leg and the copied x/y ends up ~1 m off the real
+    // pose even though the robot never touched anything. Wheel linear velocity
+    // in the body frame + true IMU heading does not have that failure mode.
+    const bool seed = resync_ || last_stamp_ns_ == 0 || !have_imu_;
+    if (seed) {
+      // First sample, before the first IMU reading, or right after a respawn.
+      x_ = msg.pose.pose.position.x;
+      y_ = msg.pose.pose.position.y;
+      resync_ = false;
+    } else {
+      const double dt =
+        std::clamp(static_cast<double>(stamp_ns - last_stamp_ns_) * 1e-9, 0.0, 0.2);
+      const double v = msg.twist.twist.linear.x;
+      x_ += v * std::cos(yaw_) * dt;
+      y_ += v * std::sin(yaw_) * dt;
+    }
+    last_stamp_ns_ = stamp_ns;
 
     nav_msgs::msg::Odometry fused;
     fused.header.stamp = stamp;
@@ -130,8 +153,10 @@ private:
   double yaw_{0.0};
   double imu_yaw_{0.0};
   double imu_ang_z_{0.0};
+  int64_t last_stamp_ns_{0};
 
   bool have_imu_{false};
+  bool resync_{true};
 
   rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr wheel_odom_sub_;
   rclcpp::Subscription<sensor_msgs::msg::Imu>::SharedPtr imu_sub_;

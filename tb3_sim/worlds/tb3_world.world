@@ -209,5 +209,29 @@
         </visual>
       </link>
     </model>
+
+    <!-- Spectator camera for README screenshots / demo clips. Gazebo only
+         renders a sensor while something subscribes to its topic, so this
+         costs nothing unless you ask for it:
+           ros2 run ros_gz_bridge parameter_bridge \
+             /spectator/image_raw@sensor_msgs/msg/Image[gz.msgs.Image
+         Nothing in the launch files or the bridge config uses it. -->
+    <model name="spectator_camera">
+      <static>true</static>
+      <pose>0 -4.8 3.6 0 0.6 1.5708</pose>
+      <link name="link">
+        <sensor name="spectator" type="camera">
+          <always_on>false</always_on>
+          <visualize>false</visualize>
+          <update_rate>10</update_rate>
+          <topic>spectator/image_raw</topic>
+          <camera name="spectator">
+            <horizontal_fov>1.6</horizontal_fov>
+            <image><width>1280</width><height>720</height><format>R8G8B8</format></image>
+            <clip><near>0.1</near><far>50</far></clip>
+          </camera>
+        </sensor>
+      </link>
+    </model>
   </world>
 </sdf>

@@ -16,6 +16,20 @@ robot.
 | `tb3_web` | rosbridge + `web_video_server` bringup *(planned)* |
 | `web/` | React + Vite + roslibjs dashboard: teleop, live map, camera, click-to-goal *(planned)* |
 
+## Media
+
+| Gazebo Sim arena | SLAM map |
+|---|---|
+| ![Gazebo Sim arena with Waffle Pi, two boxes and two cylinders](docs/media/arena.png) | ![2D occupancy map of the arena built by slam_toolbox](docs/media/slam_map.png) |
+
+![SLAM map building while the robot drives around the arena](docs/media/slam_build.gif)
+
+The GIF is a time-lapse of a headless SLAM session: the Waffle Pi drives a
+19 m cross route along the centre lines of the arena while `slam_toolbox`
+adds scans to `/map`. The arena still comes from the optional
+`spectator_camera` model in `tb3_world.world`; the final map is committed as
+[`tb3_slam/maps/tb3_world.yaml`](tb3_slam/maps/tb3_world.yaml).
+
 ## Install
 
 ```bash
@@ -115,7 +129,8 @@ forward motion when the front sector sees an obstacle closer than
 `stop_distance` (default 0.30 m for Waffle Pi), clearing again above
 `clear_distance` (0.42 m, hysteresis). Turning and reversing always pass, and
 the last command is republished at 20 Hz so single-message teleop tools still
-get stopped.
+get stopped. The latch is cleared to zero on `/robot_reset` (press `r` or call
+`/reset_robot`) so the respawned robot starts at rest.
 
 Parameters (all set in `tb3_sim/launch/sim.launch.py`):
 `stop_distance`, `clear_distance`, `front_half_angle` (rad, +/-0.6 = +/-34 deg),
@@ -123,18 +138,30 @@ Parameters (all set in `tb3_sim/launch/sim.launch.py`):
 
 ### `odom_fusion`
 
-The DiffDrive plugin computes odometry from wheel joint motion. In simulation
-the body does not stop exactly with the wheels: at `wz=1.8 rad/s` the wheel
-joints/odometry reached 326 deg while the IMU measured 317 deg at rest, and the
-body kept coasting after the command went to zero. A scan transformed with that
-stale heading is sheared by `slam_toolbox`, especially during an in-place spin.
+The DiffDrive plugin computes wheel odometry from wheel joint motion. Two
+things go wrong in simulation:
 
-`odom_fusion` keeps x/y from wheel odometry (`/odom_wheel`) but takes heading
-and angular velocity from `/imu`. It publishes the corrected `/odom` and owns
-the `odom -> base_footprint` TF; `robot_state_publisher` supplies the remaining
+- The body does not stop exactly with the wheels: at `wz=1.8 rad/s` the wheel
+  joints/odometry reached 326 deg while the IMU measured 317 deg at rest, and
+  the body kept coasting after the command went to zero. A scan transformed
+  with that stale heading is sheared by `slam_toolbox`, especially during an
+  in-place spin.
+- The plugin also integrates its own pose with that wheel-derived heading.
+  After several 180 deg turns on a 19 m cross route its x/y had drifted to
+  `(0.86, -0.77) m` while Gazebo's ground truth was `(-0.10, -0.05) m`.
+
+`odom_fusion` therefore drops the plugin's pose x/y and integrates the wheel
+linear velocity from `/odom_wheel` along the heading from `/imu` (and takes
+yaw rate from the IMU); before the first IMU sample and right after a respawn
+it is seeded from the plugin pose. It publishes the fused `/odom` and owns the
+`odom -> base_footprint` TF; `robot_state_publisher` supplies the remaining
 static chain. The Gazebo `/tf` bridge is disabled to avoid a duplicate
 transform publisher. Reset publishes `/robot_reset`, which makes the node
 reinitialize after a respawn.
+
+On the same cross-route drive, the fused `/odom` finished at
+`(-0.05, -0.02) m` against ground truth `(-0.10, -0.05) m`, and the saved map
+kept straight walls and all four obstacles.
 
 ### World
 
@@ -144,7 +171,10 @@ shadows, and 250 Hz physics, so the SLAM map stays readable, launch works
 offline and the CPU keeps up without a GPU. World name is `tb3_world`
 (matching the bridge service names for remove/create). The Gazebo `Teleop`
 and `KeyPublisher` GUI plugins are included, publishing to `/cmd_vel_raw` and
-`/keyboard/keypress`.
+`/keyboard/keypress`. A static `spectator_camera` model provides the
+`spectator/image_raw` gz topic used for the README media; it has
+`always_on=false` and nothing bridges it by default, so it renders only when
+you subscribe.
 
 ## Topics
 
@@ -152,8 +182,8 @@ and `KeyPublisher` GUI plugins are included, publishing to `/cmd_vel_raw` and
 |---|---|---|
 | `/cmd_vel_raw` | `geometry_msgs/msg/Twist` | Gazebo Teleop GUI -> ROS (through bridge) |
 | `/cmd_vel` | `geometry_msgs/msg/Twist` | `cmd_vel_guard` / external -> Gazebo DiffDrive |
-| `/odom_wheel` | `nav_msgs/msg/Odometry` | Gazebo DiffDrive -> `odom_fusion` (raw wheel pose) |
-| `/odom` | `nav_msgs/msg/Odometry` | `odom_fusion` -> SLAM / Nav2 (IMU-corrected heading) |
+| `/odom_wheel` | `nav_msgs/msg/Odometry` | Gazebo DiffDrive -> `odom_fusion` (raw wheel pose + twist) |
+| `/odom` | `nav_msgs/msg/Odometry` | `odom_fusion` -> SLAM / Nav2 (wheel twist integrated along IMU heading) |
 | `/scan` | `sensor_msgs/msg/LaserScan` | Gazebo -> ROS (LDS-01, frame `base_scan`) |
 | `/imu` | `sensor_msgs/msg/Imu` | Gazebo -> `odom_fusion` |
 | `/robot_reset` | `std_msgs/msg/Empty` | `reset_on_key` -> `odom_fusion` after respawn |
@@ -161,6 +191,14 @@ and `KeyPublisher` GUI plugins are included, publishing to `/cmd_vel_raw` and
 | `/camera/camera_info` | `sensor_msgs/msg/CameraInfo` | Gazebo -> ROS (only with `camera:=true`) |
 | `/joint_states`, `/clock` | standard | Gazebo -> ROS |
 | `/tf` | `tf2_msgs/msg/TFMessage` | `odom_fusion` (`odom->base_footprint`), `robot_state_publisher` (static chain), `slam_toolbox` (`map->odom`) |
+
+The `spectator_camera` gz topic `/spectator/image_raw` is not bridged by
+default; add it when recording media:
+
+```bash
+ros2 run ros_gz_bridge parameter_bridge \
+  '/spectator/image_raw@sensor_msgs/msg/Image[gz.msgs.Image'
+```
 
 ## Verification
 
@@ -176,9 +214,16 @@ and `KeyPublisher` GUI plugins are included, publishing to `/cmd_vel_raw` and
   configured with `check_min_dist_and_heading_precisely: true` so pure rotation
   also adds map nodes.
 - `ros2 service call /reset_robot std_srvs/srv/Trigger "{}"` returns
-  `Respawning waffle_pi` and `/odom` goes back to ~0 with heading 0.
-- `tb3_slam` builds `/map` (119x119 cells in the 6 x 6 m arena) and publishes
-  `map -> odom`.
+  `Respawning waffle_pi`, clears the latched teleop command and returns `/odom`
+  to ~0 with heading 0 even if the robot was moving before the reset.
+- `tb3_slam` builds `/map` and `map -> odom`; the committed map
+  [`tb3_slam/maps/tb3_world.yaml`](tb3_slam/maps/tb3_world.yaml) covers the
+  6 x 6 m arena at 0.05 m/cell (120 x 119) with straight walls and all four
+  obstacles.
+- Cross-route drive (19 m, two centre lines of the arena): no
+  `cmd_vel_guard` blocks, fused `/odom` ended within ~0.06 m of Gazebo ground
+  truth (~1.2 m error for the raw DiffDrive pose), and the SLAM map stayed
+  sharp for the whole run.
 
 ## Performance on WSL2
 

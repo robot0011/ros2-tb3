@@ -13,14 +13,15 @@ for RViz comes from the same package.
   `reset_on_key`, `cmd_vel_guard`, `odom_fusion` and RViz
 - `worlds/tb3_world.world` — simple 6 x 6 m walled arena with two boxes and
   two cylinders, local sun/ground plane (works offline, no shadows), world name
-  `tb3_world`, and the Gazebo `Teleop` + `KeyPublisher` GUI plugins
+  `tb3_world`, the Gazebo `Teleop` + `KeyPublisher` GUI plugins and an optional
+  `spectator_camera` for README media
 - `config/ros_gz_bridge.yaml` — topics and remove/create services; bridges raw
   wheel odometry as `/odom_wheel` (the gz `/tf` bridge is disabled)
 - `config/ros_gz_bridge_camera.yaml` — optional camera bridge, used only when
   `camera:=true` (the image stream is the heaviest sensor without a GPU)
 - `src/cmd_vel_guard.cpp` — safety gate between teleop and the DiffDrive plugin
-- `src/odom_fusion.cpp` — wheel pose + IMU heading -> `/odom` and
-  `odom -> base_footprint` TF
+- `src/odom_fusion.cpp` — wheel twist integrated along IMU heading -> `/odom`
+  and `odom -> base_footprint` TF
 - `scripts/reset_on_key.py` — respawns the model on `r` (or `/reset_robot`) and
   publishes `/robot_reset` so `odom_fusion` reinitializes
 - `rviz/sim.rviz` — LiDAR, robot model, camera and odometry view
@@ -54,6 +55,9 @@ Press `r` in the Gazebo window, or:
 ros2 service call /reset_robot std_srvs/srv/Trigger "{}"
 ```
 
+Both zero the guard's latched teleop command before respawning, so the robot
+starts at rest even if it was moving when reset was requested.
+
 Publish to `/cmd_vel_raw` rather than `/cmd_vel` so the safety guard runs.
 
 ## cmd_vel_guard
@@ -67,7 +71,8 @@ drops forward motion while `/scan` sees an obstacle closer than
 
 Defaults for Waffle Pi: `stop_distance 0.30`, `clear_distance 0.42`,
 `front_half_angle 0.6` rad (+/-34 deg), `scan_timeout 1.0` s. Reverse and
-turning always pass.
+turning always pass. The guard also subscribes to `/robot_reset` and replaces
+its latched command with zero, so respawning never resumes old teleop motion.
 
 Measured: guard blocks at `Obstacle at 0.29 m: forward motion blocked` and
 odometry freezes at the same pose; reset returns `/odom` to ~0.
@@ -78,10 +83,14 @@ The DiffDrive plugin's wheel odometry does not match the simulated body during
 a spin: at `wz=1.8 rad/s` the wheel joints/odometry reached 326 deg while the
 IMU measured 317 deg once the robot stopped, and the body kept coasting after
 the command became zero. SLAM transformed scans with that stale heading and
-smeared the map into a spiral.
+smeared the map into a spiral. The plugin also integrates its own x/y pose
+using that wheel-derived heading, so the pose drifts after several 180 deg
+turns even when nothing is touched.
 
-`odom_fusion` subscribes to `/odom_wheel` and `/imu`, keeps x/y from the wheel
-pose, and replaces yaw/angular velocity with the IMU values. It republishes
+`odom_fusion` subscribes to `/odom_wheel` and `/imu`, integrates the wheel
+linear velocity along the IMU heading (yaw rate also comes from the IMU), and
+replaces the plugin's x/y. Before the first IMU sample and right after a
+respawn the integrated position is seeded from the plugin pose. It republishes
 `/odom` and the `odom -> base_footprint` TF; the gz `/tf` bridge is disabled so
 there is only one publisher of that transform. `robot_state_publisher` still
 publishes the static `base_footprint -> base_link -> base_scan` chain from
@@ -89,8 +98,26 @@ publishes the static `base_footprint -> base_link -> base_scan` chain from
 
 Measured with the stock model: after a stop the IMU/fused heading continued to
 317 deg while wheel odometry stayed at 326 deg, and the saved SLAM map kept
-straight walls instead of a spiral. Reset publishes `/robot_reset`, after
-which fused `/odom` returns to `(0, 0)` with heading 0.
+straight walls instead of a spiral. On a 19 m cross-route drive (several 180
+deg turns) fused `/odom` ended at `(-0.05, -0.02) m` against ground truth
+`(-0.10, -0.05) m`; the raw plugin pose had drifted to `(0.86, -0.77) m`.
+Reset publishes `/robot_reset`, after which fused `/odom` returns to `(0, 0)`
+with heading 0.
+
+## Spectator camera
+
+`tb3_world.world` includes a static `spectator_camera` (1280x720 @ 10 Hz,
+`always_on=false`) used for the README screenshots and GIF. It is not bridged
+or launched by default, and the sensor renders nothing until its topic is
+subscribed:
+
+```bash
+ros2 run ros_gz_bridge parameter_bridge \
+  '/spectator/image_raw@sensor_msgs/msg/Image[gz.msgs.Image'
+ros2 run rqt_image_view rqt_image_view /spectator/image_raw
+```
+
+The bridge is one-way from gz to ROS.
 
 ## Bridge notes
 

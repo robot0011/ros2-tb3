@@ -16,7 +16,7 @@ import time
 import rclpy
 from rclpy.node import Node
 
-from geometry_msgs.msg import Pose
+from geometry_msgs.msg import Pose, Twist
 from ros_gz_interfaces.msg import Entity, EntityFactory
 from ros_gz_interfaces.srv import DeleteEntity, SpawnEntity
 from std_msgs.msg import Empty, Int32
@@ -65,6 +65,9 @@ class ResetOnKey(Node):
         self.create_subscription(Int32, '/keyboard/keypress', self._on_key, 10)
         # Tell odom_fusion to reinitialize its IMU-based heading after respawn.
         self._reset_event_pub = self.create_publisher(Empty, '/robot_reset', 10)
+        # Stop the latched guard command before respawning so the new robot
+        # starts at rest.
+        self._raw_cmd_pub = self.create_publisher(Twist, '/cmd_vel_raw', 10)
 
         self._delete_client = self.create_client(DeleteEntity, f'/world/{world}/remove')
         self._spawn_client = self.create_client(SpawnEntity, f'/world/{world}/create')
@@ -106,6 +109,7 @@ class ResetOnKey(Node):
         self._busy = True
         self._last_reset = now
         self.get_logger().info(f'Resetting {self._model} ({source})')
+        self._raw_cmd_pub.publish(Twist())
 
         request = DeleteEntity.Request()
         request.entity.name = self._model
