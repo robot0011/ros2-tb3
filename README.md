@@ -61,6 +61,27 @@ restarting the simulator, or call the service:
 ros2 service call /reset_robot std_srvs/srv/Trigger "{}"
 ```
 
+## Makefile shortcuts
+
+The repo includes a `Makefile` that assumes it is checked out at
+`~/ros2_ws/src/ros2-tb3`:
+
+```bash
+make help          # list targets
+make build         # colcon build --symlink-install --packages-select tb3_sim tb3_slam
+make sim           # Gazebo + RViz
+make sim-headless  # Gazebo without GUI/RViz
+make slam          # simulation + slam_toolbox + RViz
+make slam-headless # simulation + slam_toolbox without GUI/RViz
+make map           # save the live /map to tb3_slam/maps/tb3_world
+make reset         # call /reset_robot (same as pressing r)
+make clean         # remove build/install dirs for tb3_sim + tb3_slam
+```
+
+Override defaults on the command line, e.g. `make sim ARGS="gui:=false"` or
+`make build WS=/path/to/ros2_ws`. `make build` sources the ROS distro
+(`ROS_DISTRO`, default `lyrical`) and the workspace install automatically.
+
 ## Architecture
 
 ```text

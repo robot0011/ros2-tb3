@@ -1,0 +1,70 @@
+SHELL := /bin/bash
+
+ROS_DISTRO ?= lyrical
+ROS_SETUP ?= /opt/ros/$(ROS_DISTRO)/setup.bash
+WS ?= $(abspath $(CURDIR)/../..)
+PACKAGES ?= tb3_sim tb3_slam
+BUILD_FLAGS ?= --symlink-install
+MAP_NAME ?= $(CURDIR)/tb3_slam/maps/tb3_world
+ARGS ?=
+
+ROS_ENV = . "$(ROS_SETUP)" && if [ -f "$(WS)/install/setup.bash" ]; then . "$(WS)/install/setup.bash"; fi
+
+.PHONY: help build build-all sim sim-headless slam slam-headless map reset topics test clean
+
+help:
+	@printf 'Usage: make <target>\n\n'
+	@printf 'Targets:\n'
+	@printf '  build          Build tb3_sim + tb3_slam with --symlink-install\n'
+	@printf '  build-all      Build every package in the colcon workspace\n'
+	@printf '  sim            Launch Gazebo + RViz simulation\n'
+	@printf '  sim-headless   Launch Gazebo without GUI/RViz\n'
+	@printf '  slam           Launch simulation + slam_toolbox + RViz\n'
+	@printf '  slam-headless  Launch simulation + slam_toolbox without GUI/RViz\n'
+	@printf '  map            Save the live /map to tb3_slam/maps/tb3_world\n'
+	@printf '  reset          Call /reset_robot (same as pressing r in Gazebo)\n'
+	@printf '  topics         List ROS 2 topics\n'
+	@printf '  test           Run colcon tests for tb3_sim + tb3_slam\n'
+	@printf '  clean          Remove build/install dirs for tb3_sim + tb3_slam\n'
+	@printf '\nVariables:\n'
+	@printf '  ROS_DISTRO=%s  WS=%s\n' '$(ROS_DISTRO)' '$(WS)'
+	@printf '  PACKAGES=%s\n' '$(PACKAGES)'
+	@printf '  MAP_NAME=%s\n' '$(MAP_NAME)'
+	@printf '  ARGS=%s  (extra launch args, e.g. make sim ARGS="gui:=false")\n' '$(ARGS)'
+
+build:
+	@$(ROS_ENV); cd "$(WS)" && colcon build $(BUILD_FLAGS) --packages-select $(PACKAGES)
+
+build-all:
+	@$(ROS_ENV); cd "$(WS)" && colcon build $(BUILD_FLAGS)
+
+sim:
+	@$(ROS_ENV); ros2 launch tb3_sim sim.launch.py $(ARGS)
+
+sim-headless:
+	@$(ROS_ENV); ros2 launch tb3_sim sim.launch.py gui:=false use_rviz:=false $(ARGS)
+
+slam:
+	@$(ROS_ENV); ros2 launch tb3_slam slam.launch.py $(ARGS)
+
+slam-headless:
+	@$(ROS_ENV); ros2 launch tb3_slam slam.launch.py gui:=false rviz:=false $(ARGS)
+
+map:
+	@mkdir -p "$(dir $(MAP_NAME))"
+	@$(ROS_ENV); ros2 run nav2_map_server map_saver_cli -f "$(MAP_NAME)" -t /map
+
+reset:
+	@$(ROS_ENV); ros2 service call /reset_robot std_srvs/srv/Trigger "{}"
+
+topics:
+	@$(ROS_ENV); ros2 topic list
+
+test:
+	@$(ROS_ENV); cd "$(WS)" && colcon test --packages-select $(PACKAGES) && colcon test-result --verbose
+
+clean:
+	@for pkg in $(PACKAGES); do \
+		rm -rf "$(WS)/build/$$pkg" "$(WS)/install/$$pkg"; \
+	done
+	@printf 'Removed build/install dirs for: %s\n' '$(PACKAGES)'
