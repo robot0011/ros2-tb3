@@ -19,7 +19,8 @@ for RViz comes from the same package.
   wheel odometry as `/odom_wheel` (the gz `/tf` bridge is disabled)
 - `config/ros_gz_bridge_camera.yaml` — optional camera bridge, used only when
   `camera:=true` (the image stream is the heaviest sensor without a GPU)
-- `src/cmd_vel_guard.cpp` — safety gate between teleop and the DiffDrive plugin
+- `src/cmd_vel_guard.cpp` — safety gate muxing teleop `/cmd_vel_raw` and Nav2
+  `/cmd_vel_nav` into `/cmd_vel` with a front-LiDAR obstacle gate
 - `src/odom_fusion.cpp` — wheel twist integrated along IMU heading -> `/odom`
   and `odom -> base_footprint` TF
 - `scripts/reset_on_key.py` — respawns the model on `r` (or `/reset_robot`) and
@@ -64,15 +65,19 @@ Publish to `/cmd_vel_raw` rather than `/cmd_vel` so the safety guard runs.
 
 The DiffDrive plugin drives wheel *velocity*: holding forward into an obstacle
 spins the wheels and wheel odometry climbs even though the robot is stuck,
-which corrupts SLAM. The guard republishes the last command at 20 Hz, but
+which corrupts SLAM. The guard republishes the active command at 20 Hz, but
 drops forward motion while `/scan` sees an obstacle closer than
 `stop_distance` in a +/-`front_half_angle` front sector, clearing again above
 `clear_distance`.
 
-Defaults for Waffle Pi: `stop_distance 0.30`, `clear_distance 0.42`,
-`front_half_angle 0.6` rad (+/-34 deg), `scan_timeout 1.0` s. Reverse and
-turning always pass. The guard also subscribes to `/robot_reset` and replaces
-its latched command with zero, so respawning never resumes old teleop motion.
+It accepts two sources: teleop on `/cmd_vel_raw` (latched) and Nav2 on
+`/cmd_vel_nav` (wins while messages keep arriving within `nav_timeout`; when
+Nav2 stops publishing the guard outputs zero rather than resuming an old teleop
+command). Defaults for Waffle Pi: `stop_distance 0.30`, `clear_distance 0.42`,
+`front_half_angle 0.6` rad (+/-34 deg), `scan_timeout 1.0` s, `nav_timeout 0.5`
+s. Reverse and turning always pass. The guard also subscribes to
+`/robot_reset` and replaces both latched commands with zero, so respawning
+never resumes old motion.
 
 Measured: guard blocks at `Obstacle at 0.29 m: forward motion blocked` and
 odometry freezes at the same pose; reset returns `/odom` to ~0.
@@ -89,8 +94,10 @@ turns even when nothing is touched.
 
 `odom_fusion` subscribes to `/odom_wheel` and `/imu`, integrates the wheel
 linear velocity along the IMU heading (yaw rate also comes from the IMU), and
-replaces the plugin's x/y. Before the first IMU sample and right after a
-respawn the integrated position is seeded from the plugin pose. It republishes
+replaces the plugin's x/y. At startup it seeds once from the plugin pose; on
+`/robot_reset` it seeds from the configured spawn pose (`spawn_x`, `spawn_y`,
+`spawn_yaw`), ignores any queued `/odom_wheel` samples stamped before the reset,
+and starts integrating from the first fresh post-respawn sample. It republishes
 `/odom` and the `odom -> base_footprint` TF; the gz `/tf` bridge is disabled so
 there is only one publisher of that transform. `robot_state_publisher` still
 publishes the static `base_footprint -> base_link -> base_scan` chain from

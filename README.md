@@ -11,7 +11,7 @@ robot.
 |---|---|
 | [`tb3_sim`](tb3_sim) | Gazebo Sim world with in-GUI teleop, ros_gz bridge, `r`-key respawn, `cmd_vel_guard` safety gate and IMU-assisted `odom_fusion` |
 | [`tb3_slam`](tb3_slam) | 2D LiDAR SLAM with `slam_toolbox` (online async) + RViz |
-| `tb3_nav` | Nav2 parameters and bringup for Waffle Pi *(planned)* |
+| [`tb3_nav`](tb3_nav) | Nav2 bringup and parameters: AMCL on the saved map, NavFn planner, Regulated Pure Pursuit, RViz layout and reset re-seeding |
 | `tb3_autonomy` | C++ frontier explorer that drives the robot until the map is complete *(planned)* |
 | `tb3_web` | rosbridge + `web_video_server` bringup *(planned)* |
 | `web/` | React + Vite + roslibjs dashboard: teleop, live map, camera, click-to-goal *(planned)* |
@@ -43,7 +43,7 @@ sudo apt install ros-lyrical-turtlebot3-gazebo \
 Build from a colcon workspace that contains this repo (e.g. `~/ros2_ws/src/ros2-tb3`):
 
 ```bash
-colcon build --symlink-install --packages-select tb3_sim tb3_slam
+colcon build --symlink-install --packages-select tb3_sim tb3_slam tb3_nav
 source install/setup.bash
 ```
 
@@ -62,6 +62,19 @@ ros2 launch tb3_slam slam.launch.py
 # rviz:=false to skip the SLAM RViz layout
 ```
 
+Nav2 (localizes with AMCL on the committed SLAM map):
+
+```bash
+ros2 launch tb3_nav nav.launch.py
+# headless: ros2 launch tb3_nav nav.launch.py gui:=false rviz:=false
+# send a goal in another terminal:
+ros2 action send_goal /navigate_to_pose nav2_msgs/action/NavigateToPose \
+  "{pose: {header: {frame_id: map}, pose: {position: {x: 2.0, y: 2.0, z: 0.0}, orientation: {w: 1.0}}}}" --feedback
+```
+
+See [`tb3_nav/README.md`](tb3_nav/README.md) for launch arguments, TF/command
+flow and parameters.
+
 Drive it from the Gazebo Teleop panel (click the 3D view, use the on-screen pad),
 from a terminal with `teleop_twist_keyboard` remapped to `/cmd_vel_raw`, or:
 
@@ -76,6 +89,9 @@ restarting the simulator, or call the service:
 ros2 service call /reset_robot std_srvs/srv/Trigger "{}"
 ```
 
+When Nav2 is running, `tb3_nav` also re-seeds AMCL at the spawn pose on the
+same reset event.
+
 ## Makefile shortcuts
 
 The repo includes a `Makefile` that assumes it is checked out at
@@ -83,15 +99,18 @@ The repo includes a `Makefile` that assumes it is checked out at
 
 ```bash
 make help          # list targets
-make build         # colcon build --symlink-install --packages-select tb3_sim tb3_slam
+make build         # colcon build --symlink-install --packages-select tb3_sim tb3_slam tb3_nav
 make sim           # Gazebo + RViz
 make sim-headless  # Gazebo without GUI/RViz (camera bridge off too)
 make slam          # simulation + slam_toolbox + RViz
 make slam-headless # simulation + slam_toolbox without GUI/RViz
+make nav           # simulation + Nav2 (AMCL on saved map) + RViz
+make nav-headless  # simulation + Nav2 without GUI/RViz
+make goal GOAL_X=2.0 GOAL_Y=2.0  # send NavigateToPose goal
 make map           # save the live /map to tb3_slam/maps/tb3_world
 make reset         # call /reset_robot (same as pressing r)
 make gpu           # show the OpenGL renderer (llvmpipe vs Mesa d3d12)
-make clean         # remove build/install dirs for tb3_sim + tb3_slam
+make clean         # remove build/install dirs for tb3_sim + tb3_slam + tb3_nav
 ```
 
 Override defaults on the command line, e.g. `make sim ARGS="camera:=false"` or
@@ -101,9 +120,9 @@ Override defaults on the command line, e.g. `make sim ARGS="camera:=false"` or
 ## Architecture
 
 ```text
-Teleop GUI / teleop_twist_keyboard
-        |  /cmd_vel_raw
-        v
+Teleop GUI / teleop_twist_keyboard          Nav2 (AMCL + NavFn + RPP)
+        |  /cmd_vel_raw                      |  /cmd_vel_nav
+        v                                    v
    ros_gz_bridge -> cmd_vel_guard -> /cmd_vel -> ros_gz_bridge -> DiffDrive
                                                                     |
                                                        /odom_wheel + /imu
@@ -112,7 +131,7 @@ Teleop GUI / teleop_twist_keyboard
                                                                     |
                                             /odom + odom->base_footprint TF
                                                                     v
-                                                     slam_toolbox / future Nav2
+                                          slam_toolbox / Nav2 localization
 ```
 
 `tb3_sim` brings its own bridge and world instead of using the stock launch
@@ -152,16 +171,26 @@ things go wrong in simulation:
 
 `odom_fusion` therefore drops the plugin's pose x/y and integrates the wheel
 linear velocity from `/odom_wheel` along the heading from `/imu` (and takes
-yaw rate from the IMU); before the first IMU sample and right after a respawn
-it is seeded from the plugin pose. It publishes the fused `/odom` and owns the
-`odom -> base_footprint` TF; `robot_state_publisher` supplies the remaining
-static chain. The Gazebo `/tf` bridge is disabled to avoid a duplicate
-transform publisher. Reset publishes `/robot_reset`, which makes the node
-reinitialize after a respawn.
+yaw rate from the IMU). It seeds once from the plugin pose at startup; on
+`/robot_reset` it seeds from the configured spawn pose and discards pre-reset
+samples until the fresh robot starts publishing. It publishes the fused `/odom`
+and owns the `odom -> base_footprint` TF; `robot_state_publisher` supplies the
+remaining static chain. The Gazebo `/tf` bridge is disabled to avoid a duplicate
+transform publisher.
 
 On the same cross-route drive, the fused `/odom` finished at
 `(-0.05, -0.02) m` against ground truth `(-0.10, -0.05) m`, and the saved map
 kept straight walls and all four obstacles.
+
+### Navigation
+
+`tb3_nav` localizes on the saved map with AMCL, plans with NavFn (A*) and
+drives with Regulated Pure Pursuit (max 0.22 m/s, rotate-to-heading). Nav2's
+`controller_server` and `behavior_server` publish plain
+`geometry_msgs/msg/Twist` on `/cmd_vel_nav`; `cmd_vel_guard` muxes that with
+teleop and applies the same front-LiDAR safety gate before `/cmd_vel`. Resetting
+publishes `/robot_reset`, which resets both fused odometry and AMCL at the
+spawn pose.
 
 ### World
 
@@ -181,6 +210,7 @@ you subscribe.
 | Topic | Type | Direction |
 |---|---|---|
 | `/cmd_vel_raw` | `geometry_msgs/msg/Twist` | Gazebo Teleop GUI -> ROS (through bridge) |
+| `/cmd_vel_nav` | `geometry_msgs/msg/Twist` | Nav2 controller/behaviors -> `cmd_vel_guard` |
 | `/cmd_vel` | `geometry_msgs/msg/Twist` | `cmd_vel_guard` / external -> Gazebo DiffDrive |
 | `/odom_wheel` | `nav_msgs/msg/Odometry` | Gazebo DiffDrive -> `odom_fusion` (raw wheel pose + twist) |
 | `/odom` | `nav_msgs/msg/Odometry` | `odom_fusion` -> SLAM / Nav2 (wheel twist integrated along IMU heading) |
@@ -224,6 +254,11 @@ ros2 run ros_gz_bridge parameter_bridge \
   `cmd_vel_guard` blocks, fused `/odom` ended within ~0.06 m of Gazebo ground
   truth (~1.2 m error for the raw DiffDrive pose), and the SLAM map stayed
   sharp for the whole run.
+- Nav2 lifecycle nodes all reach `active`; `NavigateToPose` from the spawn to
+  `(2.0, 2.0)` routes around `box_1` and finishes `SUCCEEDED` in ~9 s with 0
+  recoveries. Calling `/reset_robot` while Nav2 is running returns `/odom` to
+  ~0, re-seeds AMCL at the origin (`map -> odom` near identity), and a follow-up
+  goal still finishes `SUCCEEDED`.
 
 ## Performance on WSL2
 
@@ -293,7 +328,6 @@ MESA_LOADER_DRIVER_OVERRIDE=d3d12 GALLIUM_DRIVER=d3d12 \
 
 ## Next
 
-- `tb3_nav`: Nav2 costmap/controller params for Waffle Pi + bringup launch.
 - `tb3_autonomy`: C++ frontier explorer using the `/map` occupancy grid.
 - `tb3_web` + `web/`: rosbridge + React dashboard for teleop, live map, camera
   and click-to-goal (rosbridge stays bound to localhost/LAN; it has no auth of

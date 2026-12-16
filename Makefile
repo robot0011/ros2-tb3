@@ -3,35 +3,41 @@ SHELL := /bin/bash
 ROS_DISTRO ?= lyrical
 ROS_SETUP ?= /opt/ros/$(ROS_DISTRO)/setup.bash
 WS ?= $(abspath $(CURDIR)/../..)
-PACKAGES ?= tb3_sim tb3_slam
+PACKAGES ?= tb3_sim tb3_slam tb3_nav
 BUILD_FLAGS ?= --symlink-install
 MAP_NAME ?= $(CURDIR)/tb3_slam/maps/tb3_world
 ARGS ?=
+GOAL_X ?= 2.0
+GOAL_Y ?= 0.0
 
 ROS_ENV = . "$(ROS_SETUP)" && if [ -f "$(WS)/install/setup.bash" ]; then . "$(WS)/install/setup.bash"; fi
 
-.PHONY: help build build-all sim sim-headless slam slam-headless map reset topics gpu test clean
+.PHONY: help build build-all sim sim-headless slam slam-headless nav nav-headless goal map reset topics gpu test clean
 
 help:
 	@printf 'Usage: make <target>\n\n'
 	@printf 'Targets:\n'
-	@printf '  build          Build tb3_sim + tb3_slam with --symlink-install\n'
+	@printf '  build          Build tb3_sim + tb3_slam + tb3_nav with --symlink-install\n'
 	@printf '  build-all      Build every package in the colcon workspace\n'
 	@printf '  sim            Launch Gazebo + RViz simulation\n'
 	@printf '  sim-headless   Launch Gazebo without GUI/RViz (camera off, lightest)\n'
 	@printf '  slam           Launch simulation + slam_toolbox + RViz\n'
 	@printf '  slam-headless  Launch simulation + slam_toolbox without GUI/RViz\n'
+	@printf '  nav            Launch simulation + Nav2 (AMCL on saved map) + RViz\n'
+	@printf '  nav-headless   Launch simulation + Nav2 without GUI/RViz\n'
+	@printf '  goal           Send NavigateToPose goal to GOAL_X, GOAL_Y\n'
 	@printf '  map            Save the live /map to tb3_slam/maps/tb3_world\n'
 	@printf '  reset          Call /reset_robot (same as pressing r in Gazebo)\n'
 	@printf '  topics         List ROS 2 topics\n'
 	@printf '  gpu            Show the OpenGL renderer with and without Mesa d3d12 (WSL2)\n'
-	@printf '  test           Run colcon tests for tb3_sim + tb3_slam\n'
-	@printf '  clean          Remove build/install dirs for tb3_sim + tb3_slam\n'
+	@printf '  test           Run colcon tests for tb3_sim + tb3_slam + tb3_nav\n'
+	@printf '  clean          Remove build/install dirs for tb3_sim + tb3_slam + tb3_nav\n'
 	@printf '\nVariables:\n'
 	@printf '  ROS_DISTRO=%s  WS=%s\n' '$(ROS_DISTRO)' '$(WS)'
 	@printf '  PACKAGES=%s\n' '$(PACKAGES)'
 	@printf '  MAP_NAME=%s\n' '$(MAP_NAME)'
 	@printf '  ARGS=%s  (extra launch args, e.g. make sim ARGS="camera:=false")\n' '$(ARGS)'
+	@printf '  GOAL_X=%s  GOAL_Y=%s  (target for make goal)\n' '$(GOAL_X)' '$(GOAL_Y)'
 
 build:
 	@$(ROS_ENV); cd "$(WS)" && colcon build $(BUILD_FLAGS) --packages-select $(PACKAGES)
@@ -50,6 +56,16 @@ slam:
 
 slam-headless:
 	@$(ROS_ENV); ros2 launch tb3_slam slam.launch.py gui:=false rviz:=false $(ARGS)
+
+nav:
+	@$(ROS_ENV); ros2 launch tb3_nav nav.launch.py $(ARGS)
+
+nav-headless:
+	@$(ROS_ENV); ros2 launch tb3_nav nav.launch.py gui:=false rviz:=false $(ARGS)
+
+goal:
+	@$(ROS_ENV); ros2 action send_goal /navigate_to_pose nav2_msgs/action/NavigateToPose \
+		"{pose: {header: {frame_id: map}, pose: {position: {x: $(GOAL_X), y: $(GOAL_Y), z: 0.0}, orientation: {w: 1.0}}}}" --feedback
 
 map:
 	@mkdir -p "$(dir $(MAP_NAME))"

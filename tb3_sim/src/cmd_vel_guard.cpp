@@ -28,9 +28,16 @@ double wrap_angle(double angle)
 /// \brief Safety gate between teleop and the diff-drive plugin.
 ///
 /// Teleop (Gazebo GUI panel or teleop_twist_keyboard) publishes to
-/// /cmd_vel_raw. This node forwards the last command to /cmd_vel at 20 Hz, but
-/// drops any forward motion while the LiDAR sees an obstacle in a narrow front
-/// sector.
+/// /cmd_vel_raw, and Nav2 publishes to /cmd_vel_nav. This node forwards the
+/// active command to /cmd_vel at 20 Hz, but drops any forward motion while the
+/// LiDAR sees an obstacle in a narrow front sector.
+///
+/// Command sources:
+/// - Teleop is latched (single-message teleop tools keep moving until they
+///   send zero) until Nav2 takes over or /robot_reset clears it.
+/// - Nav2 owns the motors while its commands keep arriving (< nav_timeout);
+///   when the controller stops publishing the gate outputs zero instead of
+///   falling back to an old teleop command.
 ///
 /// Republishing at a fixed rate matters: teleop_twist_keyboard sends a single
 /// message per key press, while the Gazebo diff-drive plugin keeps the last
@@ -53,12 +60,17 @@ public:
     clear_distance_ = this->declare_parameter("clear_distance", 0.42);
     front_half_angle_ = this->declare_parameter("front_half_angle", 0.6);
     scan_timeout_ = this->declare_parameter("scan_timeout", 1.0);
+    nav_timeout_ = this->declare_parameter("nav_timeout", 0.5);
 
     cmd_pub_ = this->create_publisher<geometry_msgs::msg::Twist>("/cmd_vel", 10);
 
     raw_sub_ = this->create_subscription<geometry_msgs::msg::Twist>(
       "/cmd_vel_raw", 10,
       [this](const geometry_msgs::msg::Twist::SharedPtr msg) {this->on_raw(*msg);});
+
+    nav_sub_ = this->create_subscription<geometry_msgs::msg::Twist>(
+      "/cmd_vel_nav", 10,
+      [this](const geometry_msgs::msg::Twist::SharedPtr msg) {this->on_nav(*msg);});
 
     scan_sub_ = this->create_subscription<sensor_msgs::msg::LaserScan>(
       "/scan", rclcpp::SensorDataQoS(),
@@ -102,23 +114,33 @@ private:
   void on_raw(const geometry_msgs::msg::Twist & raw)
   {
     raw_cmd_ = raw;
-    have_raw_ = true;
+    source_ = Source::kTeleop;
+    have_cmd_ = true;
+  }
+
+  void on_nav(const geometry_msgs::msg::Twist & nav)
+  {
+    nav_cmd_ = nav;
+    nav_stamp_ = std::chrono::steady_clock::now();
+    source_ = Source::kNav;
+    have_cmd_ = true;
   }
 
   void on_reset()
   {
-    // The robot was respawned: the latched teleop command belongs to the old
-    // robot. Replace it with zero and keep publishing that at 20 Hz so the
-    // fresh DiffDrive plugin does not immediately drive off again.
+    // The robot was respawned: the commands belong to the old robot. Latch
+    // zero for both sources so the fresh DiffDrive plugin stays still.
     raw_cmd_ = geometry_msgs::msg::Twist();
-    have_raw_ = true;
+    nav_cmd_ = geometry_msgs::msg::Twist();
+    source_ = Source::kTeleop;
+    have_cmd_ = true;
     blocked_ = false;
   }
 
   void publish_safe_cmd()
   {
-    if (!have_raw_) {
-      return;  // no teleop yet: stay quiet
+    if (!have_cmd_) {
+      return;  // no teleop or Nav2 command yet: stay quiet
     }
 
     const bool scan_fresh = have_scan_ &&
@@ -148,22 +170,38 @@ private:
     }
     blocked_ = blocked;
 
-    geometry_msgs::msg::Twist cmd = raw_cmd_;
+    geometry_msgs::msg::Twist cmd;
+    if (source_ == Source::kNav) {
+      const auto nav_age = std::chrono::steady_clock::now() - nav_stamp_;
+      if (nav_age < std::chrono::duration<double>(nav_timeout_)) {
+        cmd = nav_cmd_;
+      }
+      // Else zero: the controller stopped publishing (goal reached/cancelled)
+      // and must not resume an older latched teleop command.
+    } else {
+      cmd = raw_cmd_;
+    }
     if (blocked && cmd.linear.x > 0.0) {
       cmd.linear.x = 0.0;
     }
     cmd_pub_->publish(cmd);
   }
 
+  enum class Source {kTeleop, kNav};
+
   // Parameters
   double stop_distance_{0.30};
   double clear_distance_{0.42};
   double front_half_angle_{0.6};
   double scan_timeout_{1.0};
+  double nav_timeout_{0.5};
 
   // State
   geometry_msgs::msg::Twist raw_cmd_;
-  bool have_raw_{false};
+  geometry_msgs::msg::Twist nav_cmd_;
+  Source source_{Source::kTeleop};
+  std::chrono::steady_clock::time_point nav_stamp_{};
+  bool have_cmd_{false};
   double front_distance_{std::numeric_limits<double>::infinity()};
   bool blocked_{false};
   bool have_scan_{false};
@@ -172,6 +210,7 @@ private:
 
   rclcpp::Publisher<geometry_msgs::msg::Twist>::SharedPtr cmd_pub_;
   rclcpp::Subscription<geometry_msgs::msg::Twist>::SharedPtr raw_sub_;
+  rclcpp::Subscription<geometry_msgs::msg::Twist>::SharedPtr nav_sub_;
   rclcpp::Subscription<sensor_msgs::msg::LaserScan>::SharedPtr scan_sub_;
   rclcpp::Subscription<std_msgs::msg::Empty>::SharedPtr reset_sub_;
   rclcpp::TimerBase::SharedPtr control_timer_;

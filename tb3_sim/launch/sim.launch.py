@@ -179,6 +179,9 @@ def generate_launch_description():
             'use_sim_time': use_sim_time,
             'odom_frame': 'odom',
             'base_frame': 'base_footprint',
+            'spawn_x': ParameterValue(x_pose, value_type=float),
+            'spawn_y': ParameterValue(y_pose, value_type=float),
+            'spawn_yaw': 0.0,
         }],
         output='screen',
     )

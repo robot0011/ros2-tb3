@@ -42,6 +42,9 @@ public:
   {
     odom_frame_ = this->declare_parameter<std::string>("odom_frame", "odom");
     base_frame_ = this->declare_parameter<std::string>("base_frame", "base_footprint");
+    spawn_x_ = this->declare_parameter<double>("spawn_x", 0.0);
+    spawn_y_ = this->declare_parameter<double>("spawn_y", 0.0);
+    spawn_yaw_ = this->declare_parameter<double>("spawn_yaw", 0.0);
 
     wheel_odom_sub_ = this->create_subscription<nav_msgs::msg::Odometry>(
       "/odom_wheel", 10,
@@ -74,15 +77,18 @@ private:
 
   void on_reset()
   {
-    // After a respawn the old IMU samples are stale; fall back to wheel yaw
-    // until the newly spawned robot publishes fresh orientation, and re-seed
-    // the integrated position from the plugin's fresh pose.
+    // After a respawn the old IMU samples are stale; fall back to fresh wheel
+    // yaw until the newly spawned robot publishes an IMU sample. Start from the
+    // known spawn pose instead of re-seeding from the plugin pose: a queued
+    // sample from the removed robot can arrive after /robot_reset and would
+    // otherwise leave the fused odom stuck at the pre-reset position.
     have_imu_ = false;
-    yaw_ = 0.0;
-    x_ = 0.0;
-    y_ = 0.0;
+    yaw_ = spawn_yaw_;
+    x_ = spawn_x_;
+    y_ = spawn_y_;
     last_stamp_ns_ = 0;
-    resync_ = true;
+    resync_ = false;
+    reset_stamp_ns_ = this->now().nanoseconds();
     RCLCPP_INFO(this->get_logger(), "odom_fusion: reset requested, reinitializing odometry");
   }
 
@@ -91,6 +97,15 @@ private:
     const double wheel_yaw = yaw_from_quaternion(msg.pose.pose.orientation);
     const auto stamp = msg.header.stamp;
     const int64_t stamp_ns = rclcpp::Time(stamp).nanoseconds();
+
+    // Ignore samples stamped before /robot_reset: they belong to the removed
+    // robot and can still be queued in the bridge when the respawn fires.
+    if (reset_stamp_ns_ != 0) {
+      if (stamp_ns <= reset_stamp_ns_) {
+        return;
+      }
+      reset_stamp_ns_ = 0;
+    }
 
     // IMU orientation is the true body heading in simulation. Fall back to
     // wheel yaw before the first IMU sample (or if the IMU is unavailable).
@@ -103,13 +118,14 @@ private:
     // rotates every straight leg and the copied x/y ends up ~1 m off the real
     // pose even though the robot never touched anything. Wheel linear velocity
     // in the body frame + true IMU heading does not have that failure mode.
-    const bool seed = resync_ || last_stamp_ns_ == 0 || !have_imu_;
-    if (seed) {
-      // First sample, before the first IMU reading, or right after a respawn.
+    if (resync_) {
+      // First sample after startup: adopt the plugin pose once.
       x_ = msg.pose.pose.position.x;
       y_ = msg.pose.pose.position.y;
       resync_ = false;
-    } else {
+    } else if (last_stamp_ns_ != 0) {
+      // last_stamp_ns_ == 0 is the first fresh sample after /robot_reset:
+      // keep the spawn pose and only start integrating from the next one.
       const double dt =
         std::clamp(static_cast<double>(stamp_ns - last_stamp_ns_) * 1e-9, 0.0, 0.2);
       const double v = msg.twist.twist.linear.x;
@@ -154,6 +170,10 @@ private:
   double imu_yaw_{0.0};
   double imu_ang_z_{0.0};
   int64_t last_stamp_ns_{0};
+  int64_t reset_stamp_ns_{0};
+  double spawn_x_{0.0};
+  double spawn_y_{0.0};
+  double spawn_yaw_{0.0};
 
   bool have_imu_{false};
   bool resync_{true};
