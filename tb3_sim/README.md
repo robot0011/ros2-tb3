@@ -23,7 +23,7 @@ for RViz comes from the same package.
   `/cmd_vel_nav` into `/cmd_vel` with a front-LiDAR obstacle gate
 - `src/odom_fusion.cpp` — wheel twist integrated along IMU heading -> `/odom`
   and `odom -> base_footprint` TF
-- `scripts/reset_on_key.py` — respawns the model on `r` (or `/reset_robot`) and
+- `src/reset_on_key.cpp` — respawns the model on `r` (or `/reset_robot`) and
   publishes `/robot_reset` so `odom_fusion` reinitializes
 - `rviz/sim.rviz` — LiDAR, robot model, camera and odometry view
 
@@ -141,8 +141,9 @@ The image bridge is one-way from gz to ROS.
   `joint_states`. The gz `/tf` bridge is intentionally off: `odom_fusion`
   publishes `odom -> base_footprint` and `robot_state_publisher` publishes the
   static robot chain.
-- Services are `/world/tb3_world/remove` and `/world/tb3_world/create`
-  (used by `reset_on_key.py`).
+- Services are `/world/tb3_world/remove/blocking` and
+  `/world/tb3_world/create/blocking` (used by `reset_on_key` so each respawn
+  waits for Gazebo to finish the previous step).
 
 ## Performance on WSL2
 

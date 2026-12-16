@@ -18,7 +18,7 @@ def generate_launch_description():
     pkg_share = get_package_share_directory('tb3_web')
     pkg_prefix = get_package_prefix('tb3_web')
     web_dir = os.path.join(pkg_share, 'web')
-    server_script = os.path.join(pkg_prefix, 'lib', 'tb3_web', 'web_server.py')
+    server_executable = os.path.join(pkg_prefix, 'lib', 'tb3_web', 'web_server')
     spectator_config = os.path.join(
         get_package_share_directory('tb3_sim'),
         'config',
@@ -84,8 +84,7 @@ def generate_launch_description():
 
     dashboard = ExecuteProcess(
         cmd=[
-            'python3',
-            server_script,
+            server_executable,
             '--directory', web_dir,
             '--host', host,
             '--port', web_port,

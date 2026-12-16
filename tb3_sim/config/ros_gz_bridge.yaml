@@ -56,20 +56,22 @@
   direction: GZ_TO_ROS
 
 # Keystrokes typed in the Gazebo window (KeyPublisher GUI plugin).
-# reset_on_key.py watches this topic for the 'r' key.
+# reset_on_key watches this topic for the 'r' key.
 - ros_topic_name: "/keyboard/keypress"
   gz_topic_name: "/keyboard/keypress"
   ros_type_name: "std_msgs/msg/Int32"
   gz_type_name: "gz.msgs.Int32"
   direction: GZ_TO_ROS
 
-# Gazebo services used by reset_on_key.py to respawn the robot in place.
-- service_name: "/world/tb3_world/remove"
+# Gazebo services used by reset_on_key to respawn the robot in place.
+# The blocking variants reply only after Gazebo has actually removed or
+# spawned the model, so the remove cannot race with the following create.
+- service_name: "/world/tb3_world/remove/blocking"
   ros_type_name: "ros_gz_interfaces/srv/DeleteEntity"
   gz_req_type_name: "gz.msgs.Entity"
   gz_rep_type_name: "gz.msgs.Boolean"
 
-- service_name: "/world/tb3_world/create"
+- service_name: "/world/tb3_world/create/blocking"
   ros_type_name: "ros_gz_interfaces/srv/SpawnEntity"
   gz_req_type_name: "gz.msgs.EntityFactory"
   gz_rep_type_name: "gz.msgs.Boolean"

@@ -120,7 +120,7 @@ def generate_launch_description():
     )
 
     # Topics and services (including the Gazebo remove/create services used by
-    # reset_on_key.py) are all declared in config/ros_gz_bridge.yaml.
+    # reset_on_key) are all declared in config/ros_gz_bridge.yaml.
     bridge = Node(
         package='ros_gz_bridge',
         executable='parameter_bridge',
@@ -141,7 +141,7 @@ def generate_launch_description():
 
     reset_on_key = Node(
         package='tb3_sim',
-        executable='reset_on_key.py',
+        executable='reset_on_key',
         parameters=[{
             'model_name': MODEL,
             'world': WORLD_NAME,

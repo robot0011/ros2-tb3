@@ -73,7 +73,7 @@ Nav2 (localizes with AMCL on the committed SLAM map):
 ros2 launch tb3_nav nav.launch.py
 # headless: ros2 launch tb3_nav nav.launch.py gui:=false rviz:=false
 # send a goal in another terminal:
-ros2 run tb3_nav send_goal.py 2.0 2.0
+ros2 run tb3_nav send_goal 2.0 2.0
 # or raw action:
 ros2 action send_goal /navigate_to_pose nav2_msgs/action/NavigateToPose \
   "{pose: {header: {frame_id: map}, pose: {position: {x: 2.0, y: 2.0, z: 0.0}, orientation: {w: 1.0}}}}" --feedback

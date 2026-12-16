@@ -3,7 +3,7 @@
 Browser dashboard and bridge for the TurtleBot3 Waffle Pi simulation:
 `rosbridge_server` exposes ROS 2 over WebSocket, `web_video_server` streams
 the robot camera and a live, movable Gazebo spectator view as MJPEG, and a
-tiny stdlib HTTP server serves the built dashboard from `web/`. It is the GUI
+small C++ HTTP server serves the built dashboard from `web/`. It is the GUI
 replacement for headless/WSL setups where Gazebo and RViz windows are
 unavailable or unstable.
 
@@ -19,7 +19,7 @@ unavailable or unstable.
   already running)
 - `launch/web_nav.launch.py` — convenience full stack: includes `tb3_nav`
   headless with `camera:=true` (`gui:=false rviz:=false`) and `web.launch.py`
-- `scripts/web_server.py` — static HTTP server for the installed dashboard
+- `src/web_server.cpp` — static HTTP server for the installed dashboard
 - `../web/` — React + Vite + roslibjs dashboard source; `../web/dist/` is the
   committed production build installed by colcon
 

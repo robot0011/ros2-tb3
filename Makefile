@@ -77,7 +77,7 @@ web-build:
 	@cd "$(CURDIR)/web" && npm install --no-audit --no-fund && npm run build
 
 goal:
-	@$(ROS_ENV); ros2 run tb3_nav send_goal.py $(GOAL_X) $(GOAL_Y) $(GOAL_YAW)
+	@$(ROS_ENV); ros2 run tb3_nav send_goal $(GOAL_X) $(GOAL_Y) $(GOAL_YAW)
 
 map:
 	@mkdir -p "$(dir $(MAP_NAME))"

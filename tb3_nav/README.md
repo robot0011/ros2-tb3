@@ -9,7 +9,7 @@ reset helper, not a fork of Nav2.
 
 - `launch/nav.launch.py` — includes `tb3_sim` (without its RViz), launches
   `map_server`, `amcl`, `planner_server`, `controller_server`, `behavior_server`,
-  `bt_navigator`, `lifecycle_manager_navigation`, `reset_localization.py` and an
+  `bt_navigator`, `lifecycle_manager_navigation`, `reset_localization` and an
   optional RViz layout
 - `config/nav2_params.yaml` — AMCL, local/global costmaps (0.05 m cells,
   0.22 m robot radius, 0.55 m inflation), NavFn planner, Regulated Pure
@@ -17,11 +17,11 @@ reset helper, not a fork of Nav2.
 - `rviz/nav.rviz` — trimmed Nav2 layout: map, robot model, laser scan, AMCL
   particles, global/local costmaps and plans, Navigation 2 panel, `SetInitialPose`
   tool and `GoalTool`
-- `scripts/reset_localization.py` — listens for `/robot_reset` (emitted by
+- `src/reset_localization.cpp` — listens for `/robot_reset` (emitted by
   `tb3_sim` after pressing `r` or calling `/reset_robot`) and republishes
   `/initialpose` at the spawn pose after the new robot is up, so AMCL does not
   stay at its old map pose
-- `scripts/send_goal.py` — small action client to send a `NavigateToPose` goal
+- `src/send_goal.cpp` — small C++ action client to send a `NavigateToPose` goal
   by `(x, y, yaw)` without typing a long YAML action argument
 
 For a browser alternative to RViz, see [`tb3_web`](../tb3_web): it runs this
@@ -58,9 +58,9 @@ or `tb3_web`'s headless stack (`make web`).
 With the stack running:
 
 ```bash
-ros2 run tb3_nav send_goal.py 2.0 2.0            # x y (metres), yaw defaults to 0
-ros2 run tb3_nav send_goal.py 2.0 2.0 1.57       # x y yaw (radians)
-ros2 run tb3_nav send_goal.py 2.0 2.0 --timeout 60
+ros2 run tb3_nav send_goal 2.0 2.0            # x y (metres), yaw defaults to 0
+ros2 run tb3_nav send_goal 2.0 2.0 1.57       # x y yaw (radians)
+ros2 run tb3_nav send_goal 2.0 2.0 --timeout 60
 ```
 
 Or use the raw Nav2 action:
@@ -105,7 +105,7 @@ remapped to `/cmd_vel_nav` and consumed by `tb3_sim`'s `cmd_vel_guard` as plain
 them (with the LiDAR gate); when they stop for more than `nav_timeout` (0.5 s)
 it outputs zero instead of falling back to an old teleop command. Pressing `r`
 or calling `/reset_robot` clears both latched sources in the guard and
-`reset_localization.py` re-seeds AMCL at the spawn pose.
+`reset_localization` re-seeds AMCL at the spawn pose.
 
 ## Parameters that matter on Waffle Pi
 
@@ -123,7 +123,7 @@ or calling `/reset_robot` clears both latched sources in the guard and
 
 ## Reset helper
 
-`reset_localization.py` subscribes to `/robot_reset` and publishes
+`reset_localization` subscribes to `/robot_reset` and publishes
 `PoseWithCovarianceStamped` on `/initialpose` (frame `map`, spawn pose from
 parameters `spawn_x`, `spawn_y`, `spawn_yaw`; zero at the origin) after a short
 delay. `tb3_sim`'s `odom_fusion` also resets its fused pose to the spawn pose

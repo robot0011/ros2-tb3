@@ -133,7 +133,7 @@ def generate_launch_description():
     # Re-seed AMCL at the spawn pose when reset_on_key respawns the robot.
     reset_localization = Node(
         package='tb3_nav',
-        executable='reset_localization.py',
+        executable='reset_localization',
         name='reset_localization',
         output='screen',
         parameters=[{'use_sim_time': sim_use}],
