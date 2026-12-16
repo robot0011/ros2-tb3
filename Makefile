@@ -9,6 +9,7 @@ MAP_NAME ?= $(CURDIR)/tb3_slam/maps/tb3_world
 ARGS ?=
 GOAL_X ?= 2.0
 GOAL_Y ?= 0.0
+GOAL_YAW ?= 0.0
 
 ROS_ENV = . "$(ROS_SETUP)" && if [ -f "$(WS)/install/setup.bash" ]; then . "$(WS)/install/setup.bash"; fi
 
@@ -25,7 +26,7 @@ help:
 	@printf '  slam-headless  Launch simulation + slam_toolbox without GUI/RViz\n'
 	@printf '  nav            Launch simulation + Nav2 (AMCL on saved map) + RViz\n'
 	@printf '  nav-headless   Launch simulation + Nav2 without GUI/RViz\n'
-	@printf '  goal           Send NavigateToPose goal to GOAL_X, GOAL_Y\n'
+	@printf '  goal           Send NavigateToPose goal to GOAL_X, GOAL_Y, GOAL_YAW\n'
 	@printf '  map            Save the live /map to tb3_slam/maps/tb3_world\n'
 	@printf '  reset          Call /reset_robot (same as pressing r in Gazebo)\n'
 	@printf '  topics         List ROS 2 topics\n'
@@ -37,7 +38,7 @@ help:
 	@printf '  PACKAGES=%s\n' '$(PACKAGES)'
 	@printf '  MAP_NAME=%s\n' '$(MAP_NAME)'
 	@printf '  ARGS=%s  (extra launch args, e.g. make sim ARGS="camera:=false")\n' '$(ARGS)'
-	@printf '  GOAL_X=%s  GOAL_Y=%s  (target for make goal)\n' '$(GOAL_X)' '$(GOAL_Y)'
+	@printf '  GOAL_X=%s  GOAL_Y=%s  GOAL_YAW=%s  (target for make goal)\n' '$(GOAL_X)' '$(GOAL_Y)' '$(GOAL_YAW)'
 
 build:
 	@$(ROS_ENV); cd "$(WS)" && colcon build $(BUILD_FLAGS) --packages-select $(PACKAGES)
@@ -64,8 +65,7 @@ nav-headless:
 	@$(ROS_ENV); ros2 launch tb3_nav nav.launch.py gui:=false rviz:=false $(ARGS)
 
 goal:
-	@$(ROS_ENV); ros2 action send_goal /navigate_to_pose nav2_msgs/action/NavigateToPose \
-		"{pose: {header: {frame_id: map}, pose: {position: {x: $(GOAL_X), y: $(GOAL_Y), z: 0.0}, orientation: {w: 1.0}}}}" --feedback
+	@$(ROS_ENV); ros2 run tb3_nav send_goal.py $(GOAL_X) $(GOAL_Y) $(GOAL_YAW)
 
 map:
 	@mkdir -p "$(dir $(MAP_NAME))"

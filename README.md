@@ -68,6 +68,8 @@ Nav2 (localizes with AMCL on the committed SLAM map):
 ros2 launch tb3_nav nav.launch.py
 # headless: ros2 launch tb3_nav nav.launch.py gui:=false rviz:=false
 # send a goal in another terminal:
+ros2 run tb3_nav send_goal.py 2.0 2.0
+# or raw action:
 ros2 action send_goal /navigate_to_pose nav2_msgs/action/NavigateToPose \
   "{pose: {header: {frame_id: map}, pose: {position: {x: 2.0, y: 2.0, z: 0.0}, orientation: {w: 1.0}}}}" --feedback
 ```
@@ -106,7 +108,7 @@ make slam          # simulation + slam_toolbox + RViz
 make slam-headless # simulation + slam_toolbox without GUI/RViz
 make nav           # simulation + Nav2 (AMCL on saved map) + RViz
 make nav-headless  # simulation + Nav2 without GUI/RViz
-make goal GOAL_X=2.0 GOAL_Y=2.0  # send NavigateToPose goal
+make goal GOAL_X=2.0 GOAL_Y=2.0  # send NavigateToPose goal (optional GOAL_YAW)
 make map           # save the live /map to tb3_slam/maps/tb3_world
 make reset         # call /reset_robot (same as pressing r)
 make gpu           # show the OpenGL renderer (llvmpipe vs Mesa d3d12)

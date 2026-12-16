@@ -21,6 +21,8 @@ reset helper, not a fork of Nav2.
   `tb3_sim` after pressing `r` or calling `/reset_robot`) and republishes
   `/initialpose` at the spawn pose after the new robot is up, so AMCL does not
   stay at its old map pose
+- `scripts/send_goal.py` — small action client to send a `NavigateToPose` goal
+  by `(x, y, yaw)` without typing a long YAML action argument
 
 ## Launch
 
@@ -50,16 +52,25 @@ rendering.
 With the stack running:
 
 ```bash
+ros2 run tb3_nav send_goal.py 2.0 2.0            # x y (metres), yaw defaults to 0
+ros2 run tb3_nav send_goal.py 2.0 2.0 1.57       # x y yaw (radians)
+ros2 run tb3_nav send_goal.py 2.0 2.0 --timeout 60
+```
+
+Or use the raw Nav2 action:
+
+```bash
 ros2 action send_goal /navigate_to_pose nav2_msgs/action/NavigateToPose \
   "{pose: {header: {frame_id: map}, pose: {position: {x: 2.0, y: 2.0, z: 0.0}, orientation: {w: 1.0}}}}" --feedback
 ```
 
-Or use the Makefile shortcuts from the repo root:
+Or the Makefile shortcuts from the repo root:
 
 ```bash
 make nav
 make nav-headless
 make goal GOAL_X=2.0 GOAL_Y=2.0
+make goal GOAL_X=2.0 GOAL_Y=2.0 GOAL_YAW=1.57
 ```
 
 In RViz use the **Navigation 2** panel's `Nav2 Goal` tool, or `2D Pose Estimate`

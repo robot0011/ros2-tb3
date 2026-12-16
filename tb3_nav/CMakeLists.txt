@@ -12,6 +12,7 @@ install(DIRECTORY
 
 install(PROGRAMS
   scripts/reset_localization.py
+  scripts/send_goal.py
   DESTINATION lib/${PROJECT_NAME}
 )
 
